@@ -232,6 +232,7 @@
   /* ---------------- render general ---------------- */
   function render() {
     const app = $('#app');
+    if (S.proj && !DEMO && !esVistaProject()) S.proj = null;   // 16/11/2026: la vista del project nunca se muestra a otra persona (quedaba guardada al cambiar de persona)
     if (S.proj) { document.body.classList.toggle('movil', S.movil); document.body.classList.remove('nav6'); app.innerHTML = vistaProject(); const vw = document.getElementById('view'); if (vw && S._ultTab !== 'p:' + S.projTab) { vw.classList.add('entra'); S._ultTab = 'p:' + S.projTab; setTimeout(() => contar(app), 0); } if (!S._revelado) { const h = app.querySelector('.mhead h1'); if (h) { h.classList.add('revela'); S._revelado = 1; } } bind(app); embSync(); return; }
     const D = S.data; if (!D) return;
     const t = agrupado(), tot = t.length, ok = t.filter(x => hecho(x.obj)).length;
@@ -3431,7 +3432,7 @@
       $('#gf').onsubmit = e => { e.preventDefault(); entrar(); };
     };
     const entrar = () => {
-      S.persona = elegido; LS.set('persona', S.persona);
+      S.persona = elegido; LS.set('persona', S.persona); S.data = null; S.proj = null;
       if (!DEMO) {
         const v = $('#gk').value.trim(); if (!v) { $('.err').textContent = 'Escribí la contraseña.'; return; }
         if (esProj(elegido)) { S.pkey = v; LS.set('pkey', v); } else { S.key = v; LS.set('key', v); }
@@ -3480,12 +3481,14 @@
   // Lo último que se cargó en este navegador: se muestra al instante mientras llega lo nuevo.
   function cacheLocal(clave) { try { return JSON.parse(localStorage.getItem('pi:cache:' + clave) || 'null'); } catch (e) { return null; } }
 
+  function esVistaProject() { const q = new URLSearchParams(location.search); return (q.get('vista') === 'project' && !q.get('p')) || S.persona === 'project'; }
   async function inicio() {
     $('#demoBar').classList.toggle('hidden', !DEMO);
     if (!S.persona) return gate();
     const equipoDemo = DEMO ? window.PANEL_DEMO.equipo : null;
     const esProject = qs.get('vista') === 'project' || S.persona === 'project' || (equipoDemo && (equipoDemo.find(p => p.clave === S.persona) || {}).rol === 'Project');
     const ck = esProject && !qs.get('p') ? '__project' : S.persona;
+    if (ck === '__project') S.data = null; else S.proj = null;   // nada de la persona anterior
     const previo = DEMO ? null : cacheLocal(ck);
     perfilAplicar(perfilDe(S.persona));
     if (previo) {
@@ -3511,7 +3514,7 @@
       if (e.gate) { if (ck === '__project') { LS.set('pkey', ''); S.pkey = ''; } else { LS.set('key', ''); S.key = ''; } try { localStorage.removeItem('pi:cache:' + ck); } catch (x) {} S.data = null; S.proj = null; return gate(e.message); }
       if (previo) { S.falloCarga = { msg: e.message || 'sin conexión', cuando: new Date().toISOString() }; render(); return; }
       $('#app').innerHTML = '<div class="loading"><b>Ups</b>' + esc(e.message || 'No pude conectar con el Apps Script') + '<br><br><button class="btn" id="re">Reintentar</button> <button class="btn ghost" id="ch">Cambiar de persona</button></div>';
-      $('#re').onclick = inicio; $('#ch').onclick = () => { S.persona = null; LS.set('persona', null); AGP.data = null; AGP.error = ''; gate(); };
+      $('#re').onclick = inicio; $('#ch').onclick = () => { S.persona = null; LS.set('persona', null); S.data = null; S.proj = null; AGP.data = null; AGP.error = ''; gate(); };
     }
   }
 
