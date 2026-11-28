@@ -2355,6 +2355,55 @@
     return barra + (FRL.error ? '<div class="empty">' + esc(FRL.error) + '</div>' : '') + secA + secR;
   }
   function frlBuscar(id) { const D = FRL.data || {}; for (const r of D.radar || []) { const t = r.trabajos.find(x => x.id === id); if (t) return t; } return (D.avisos || []).find(a => 'm:' + a.id === id || a.id === id); }
+  /* ---------------- PEDIDOS EXTRA A PAGAR (28/11/2026) ----------------
+     Los pedidos extra de los tableros de Diseño del mes, por diseñadora: Pagado / No se paga. Al marcar, el servidor pone la
+     etiqueta en la tarjeta y deja el comentario. El último día hábil del mes llega el aviso por privado. */
+  const EXT = { data: null, cargando: false, error: '', mes: '' };
+  const exMesDe = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  async function exCargar() {
+    if (EXT.cargando) return; EXT.cargando = true; EXT.error = '';
+    const mes = EXT.mes || exMesDe(NOW);
+    try {
+      if (DEMO) EXT.data = { ok: true, mes, leido: new Date().toISOString(), pedidos: [
+        { id: 'a', n: 'Ploteo camioneta $25.000', url: '#', marca: 'ISCO', disenadora: 'Zaira', precio: 25000, due: NOW.toISOString(), lista: 'Extras', entregado: true, estado: 'pendiente' },
+        { id: 'b', n: 'Merch: bolsa $30.000', url: '#', marca: 'Vice Burger', disenadora: 'Luisi', precio: 30000, due: NOW.toISOString(), lista: 'Extras', entregado: true, estado: 'pagado' }] };
+      else { const j = await get({ action: 'extras', k: S.pkey, mes }); if (j.error) throw new Error(j.mensaje || j.error); EXT.data = j; }
+    } catch (e) { EXT.error = e.message || 'No se pudo leer Trello'; }
+    EXT.cargando = false; if (S.projTab === 'extras') render();
+  }
+  function vExtras() {
+    if (!DEMO && !S.pkey) return '<div class="empty">Entrá con la clave del project para ver los pedidos extra.</div>';
+    const mes = EXT.mes || exMesDe(NOW);
+    if ((!EXT.data || EXT.data.mes !== mes) && !EXT.cargando && !EXT.error) setTimeout(exCargar, 0);
+    const M = (m => { const [a, b] = m.split('-').map(Number); return MESES[b - 1] + ' ' + a; });
+    const ant = (() => { const d = new Date(NOW.getFullYear(), NOW.getMonth() - 1, 1); return exMesDe(d); })();
+    const barra = '<div class="agp-bar"><button class="btn' + (mes === exMesDe(NOW) ? ' y' : ' ghost') + '" data-ex-mes="' + exMesDe(NOW) + '">' + M(exMesDe(NOW)) + '</button><button class="btn' + (mes === ant ? ' y' : ' ghost') + '" data-ex-mes="' + ant + '">' + M(ant) + '</button><button class="btn ghost" data-ex-leer>' + (EXT.cargando ? 'Leyendo…' : 'Volver a leer') + '</button></div>';
+    if (EXT.error) return barra + '<div class="empty">' + esc(EXT.error) + '</div>';
+    if (!EXT.data || EXT.data.mes !== mes) return barra + '<div class="loading"><b>Leyendo</b>Los tableros de Diseño…</div>';
+    const $ = n => '$' + Number(n || 0).toLocaleString('es-AR'), P = EXT.data.pedidos, porQ = {};
+    if (!P.length) return barra + '<div class="empty">No hay pedidos extra en ' + M(mes) + '.</div>';
+    P.forEach(p => (porQ[p.disenadora] = porQ[p.disenadora] || []).push(p));
+    const EST = { pagado: ['✓ Pagado', 'ok'], no: ['No se paga', ''], pendiente: ['A pagar', 'y'] };
+    const fila = p => '<div class="frl-t' + (p.estado !== 'pendiente' ? ' ya' : '') + '"><div class="frl-tt"><b>' + esc(p.n) + '</b><span class="frl-est ' + EST[p.estado][1] + '">' + EST[p.estado][0] + '</span></div>' +
+      '<div class="frl-mt">' + esc(p.marca) + ' · ' + (p.precio ? $(p.precio) : 'sin precio en el nombre') + (p.due ? ' · vencía ' + corto(new Date(p.due)) : '') + ' · ' + esc(p.lista) + (p.entregado ? '' : ' · todavía no entregado') + (p.anterior ? ' · de un mes anterior' : '') + '</div>' +
+      '<div class="frl-acts">' + (p.estado !== 'pagado' ? '<button class="btn y" data-ex-est="' + p.id + '" data-v="pagado">Pagado</button>' : '') + (p.estado !== 'no' ? '<button class="lnk" data-ex-est="' + p.id + '" data-v="no">No se paga</button>' : '') +
+      (p.estado !== 'pendiente' ? '<button class="lnk" data-ex-est="' + p.id + '" data-v="pendiente">Deshacer</button>' : '') + (p.url && p.url !== '#' ? '<a class="lnk" href="' + esc(p.url) + '" target="_blank" rel="noopener">Ver en Trello ↗</a>' : '') + '</div></div>';
+    const tot = L => L.reduce((s, p) => s + (p.precio || 0), 0);
+    const totalPend = tot(P.filter(p => p.estado === 'pendiente'));
+    return barra + '<p class="frl-res">A pagar en ' + M(mes) + ': <b>' + $(totalPend) + '</b>. Al tocar <b>Pagado</b> se pone la etiqueta "Pagado" en la tarjeta y queda un comentario con la fecha y el monto.</p>' +
+      Object.keys(porQ).map(q => { const L = porQ[q], pe = L.filter(p => p.estado === 'pendiente'), pa = L.filter(p => p.estado === 'pagado');
+        return '<h3 class="agp-d">' + esc(q) + '<small>a pagar ' + $(tot(pe)) + (pa.length ? ' · pagado ' + $(tot(pa)) : '') + '</small></h3>' + L.map(fila).join(''); }).join('');
+  }
+  function exBind(root) {
+    root.querySelectorAll('[data-ex-mes]').forEach(b => b.onclick = () => { EXT.mes = b.dataset.exMes; EXT.data = null; EXT.error = ''; render(); });
+    root.querySelectorAll('[data-ex-leer]').forEach(b => b.onclick = () => { EXT.data = null; EXT.error = ''; render(); });
+    root.querySelectorAll('[data-ex-est]').forEach(b => b.onclick = async () => {
+      const p = (EXT.data.pedidos || []).find(x => x.id === b.dataset.exEst); if (!p) return;
+      const antes = p.estado, v = b.dataset.v; p.estado = v; render();
+      try { const r = DEMO ? { ok: true } : await post({ action: 'extrasMarcar', k: S.pkey, persona: 'project', cardId: p.id, estado: v, monto: p.precio }); if (r.error) throw new Error(r.mensaje || r.error); toast(v === 'pagado' ? '✓ Marcado como pagado en Trello' : v === 'no' ? 'Marcado: no se paga' : 'Marca sacada'); }
+      catch (e) { p.estado = antes; render(); toast('✗ No se pudo marcar: ' + esc(e.message)); }
+    });
+  }
   function frlBind(root) {
     root.querySelectorAll('[data-frl-leer]').forEach(b => b.onclick = () => { frlCargar(true); render(); });
     root.querySelectorAll('[data-frl-ruido]').forEach(b => b.onclick = () => { FRL.verRuido = !FRL.verRuido; render(); });
@@ -2473,7 +2522,7 @@
     });
   }
   function agpBind(root) {
-    frlBind(root);
+    frlBind(root); exBind(root);
     cmpBind(root);
     root.querySelectorAll('[data-agp-nueva]').forEach(b => b.onclick = agpNueva);
     root.querySelectorAll('[data-agp-inv]').forEach(b => b.onclick = () => agpInvitados(b.dataset.agpInv));
@@ -2484,7 +2533,7 @@
 
   // Vista del project: "Mi día" (su tablero Project) y "Equipo" (lo que tildó cada uno)
   function vistaProject() {
-    if (!S._qtab) { S._qtab = 1; const q = new URLSearchParams(location.search).get('tab'); if (q === 'plan' || q === 'okr') S.projTab = q; }   // el aviso de Discord de una campaña abre Plan
+    if (!S._qtab) { S._qtab = 1; const q = new URLSearchParams(location.search).get('tab'); if (q === 'plan' || q === 'okr' || q === 'extras') S.projTab = q; }   // el aviso de Discord de una campaña abre Plan
     if (S.projTab === 'pmas' && !S.movil) S.projTab = 'mio';
     const tab = S.projTab || 'mio', M = S.proj.mio;
     const D = M && !M.error ? datosMio() : null, n = D ? D.bandeja.length + D.hoy.length : 0;
@@ -2495,7 +2544,7 @@
     const nCmp = CMP.data && CMP.quien === 'project' ? (CMP.data.teToca || []).length : 0;
     const NAV = S.movil
       ? [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['pmas', 'Más', I.grid, fotosPend(), true]]
-      : [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['agenda', 'Agenda', I.cal, nAgp], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['freelance', 'Freelance', I.msg, frlPend(), true], ['fotos', 'Fotos', I.cam, fotosPend(), true], ['anual', 'Anual', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['registro', 'Registro', I.inbox, 0]];
+      : [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['agenda', 'Agenda', I.cal, nAgp], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['freelance', 'Freelance', I.msg, frlPend(), true], ['extras', 'Extras', I.inbox, 0], ['fotos', 'Fotos', I.cam, fotosPend(), true], ['anual', 'Anual', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['registro', 'Registro', I.inbox, 0]];
     const fecha = DIAS_L[NOW.getDay()] + ' ' + NOW.getDate() + ' de ' + MESES[NOW.getMonth()];
     const saludo = NOW.getHours() < 13 ? 'buen día' : NOW.getHours() < 20 ? 'buenas tardes' : 'buenas noches';
     const ctrl = S.movil ? '' : '<div class="ctrl"><div class="ctrl-in"><nav class="tabs">' + NAV.map(x => '<button class="tab' + (tab === x[0] ? ' on' : '') + '" data-projtab="' + x[0] + '">' + x[1] + (x[3] ? '<span class="badge' + (x[4] ? ' hot' : '') + '">' + x[3] + '</span>' : '') + '</button>').join('') + '</nav></div></div>';
@@ -2504,11 +2553,12 @@
     const pagina = (head, cuerpo) => (S.movil ? head : ctrl + head) + '<div class="view" id="view">' + cuerpo + '</div>' + bnav;
     if (tab === 'plan' || tab === 'okr') return pagina(tit(tab === 'plan' ? 'Plan' : 'Objetivos'), '<div class="emb-ph" aria-hidden="true"></div>');
     if (tab === 'pmas') { const f = (go, ico, t, l) => '<button class="ml-r" ' + go + '><span class="ic">' + ico + '</span><span class="ml-t"><b>' + t + '</b><small>' + l + '</small></span><i class="ml-go">›</i></button>';
-      return pagina(tit('Más'), '<div class="mas-l"><div class="ml-s"><div class="ml-g">' + f('data-projtab="agenda"', I.cal, 'Agenda', 'calendario de ideamia.contacto') + f('data-projtab="freelance"', I.msg, 'Freelance', frlPend() ? frlPend() + ' para atender' : 'trabajos del Radar y clientes') + f('data-projtab="fotos"', I.cam, 'Fotos', fotosPend() ? fotosPend() + ' para atender' : 'al día') +f('data-projtab="anual"', I.cal, 'Anual', 'calendario de cada marca') + f('data-projtab="registro"', I.inbox, 'Registro', 'lo último del equipo') + f('data-tourbtn', I.star, 'Cómo se usa', 'recorrido de 1 minuto') + f('data-perfil', I.users, 'Mi perfil', 'apodo, foto y fondo') + '</div></div></div>'); }
+      return pagina(tit('Más'), '<div class="mas-l"><div class="ml-s"><div class="ml-g">' + f('data-projtab="agenda"', I.cal, 'Agenda', 'calendario de ideamia.contacto') + f('data-projtab="extras"', I.inbox, 'Extras', 'pedidos extra a pagar') + f('data-projtab="freelance"', I.msg, 'Freelance', frlPend() ? frlPend() + ' para atender' : 'trabajos del Radar y clientes') + f('data-projtab="fotos"', I.cam, 'Fotos', fotosPend() ? fotosPend() + ' para atender' : 'al día') +f('data-projtab="anual"', I.cal, 'Anual', 'calendario de cada marca') + f('data-projtab="registro"', I.inbox, 'Registro', 'lo último del equipo') + f('data-tourbtn', I.star, 'Cómo se usa', 'recorrido de 1 minuto') + f('data-perfil', I.users, 'Mi perfil', 'apodo, foto y fondo') + '</div></div></div>'); }
     if (tab === 'campanas') return pagina(tit('Campañas', 'El semáforo de todas las marcas: el próximo paso de cada campaña y quién lo tiene.'), vCampanas());
     if (tab === 'anual') return pagina(tit('Anual', 'Fechas del calendario anual de cada marca, mes por mes.'), vAnual());
     if (tab === 'fotos') return pagina(tit('Fotos', 'Última producción de cada marca y cuándo toca la próxima.'), vFotos());
     if (tab === 'agenda') return pagina(tit('Agenda'), vAgendaPriv());
+    if (tab === 'extras') return pagina(tit('Extras', 'Pedidos extra de diseño del mes: qué falta pagar a cada diseñadora.'), vExtras());
     if (tab === 'freelance') return pagina(tit('Freelance', 'Los trabajos del Radar con la propuesta lista y lo que te escriben los portales.'), vFreelance());
     if (tab === 'equipo') return pagina(tit('Equipo', 'Qué tiene pendiente cada uno. Tocá a una persona.'), vistaEquipo(false));
     if (tab === 'registro') return pagina(tit('Registro', 'Lo último que tildó o cargó cada uno.'), vistaEquipo(true));
