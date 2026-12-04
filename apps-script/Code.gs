@@ -307,7 +307,9 @@ function catalogoLeer_() {
   }));
   const rutinas = rows_('Rutinas').map(r => ({ id: r[0], tarea: r[1], cuando: norm_(r[2]), porMarca: norm_(r[3]), rol: String(r[4]).trim(), ayuda: r[5], enlace: r[6] }));
   const reuniones = rows_('Reuniones').map(r => ({ id: r[0], nombre: r[1], con: r[2], cuando: norm_(r[3]), porMarca: si_(r[4]), rol: String(r[5]).trim(), avisar: Number(r[6]) || 5, duracion: Number(r[7]) || 45 }));
-  return { equipo, marcas, rutinas, reuniones };
+  // 3/11/2026 (Joaquín: "quitá el prueba Joaquín social media directamente"): la persona y la marca de la plataforma de prueba
+  // ya no aparecen en ningún lado. Las filas siguen en la planilla por si se quiere volver a usar.
+  return { equipo: equipo.filter(p => p.clave !== PRUEBA.sm), marcas: marcas.filter(m => m.slug !== PRUEBA.slug && m.sm !== PRUEBA.sm), rutinas, reuniones };
 }
 
 /* Detecta marcas mencionadas en un texto. El alias más largo gana ("quality mayorista" antes que "quality"). */
@@ -508,7 +510,7 @@ function leerTrello_(cat) {
       }
       if (b.tipo === 'guiones') {
         const n = norm_(l.name);
-        const gest = /aprobad|terminad|publicad/.test(n) ? 'aprobado' : /correc/.test(n) ? 'correccion' : /revisi|listo/.test(n) ? 'revisar' : 'pendiente';
+        const gest = /aprobad|terminad|publicad/.test(n) ? 'aprobado' : /confirm|falta info/.test(n) ? 'confirmar' : /correc/.test(n) ? 'correccion' : /revisi|listo/.test(n) ? 'revisar' : 'pendiente';
         if (gest === 'aprobado' && new Date(c.dateLastActivity).getTime() < haceUnaSemana) return;
         cards.push({ id: c.id, n: c.name, d: '', due: c.due, dc: !!c.dueComplete, ini: c.start, lista: l.name, cat: 'guion', gest: gest, tipo: b.tipo, tablero: b.nombre, turl: b.url, url: c.shortUrl, act: c.dateLastActivity, lab: [], att: [], m: [b.marca] });
         return;
@@ -708,6 +710,7 @@ function asegurarRutinas_() {
   // fila de Config para la contraseña de brainstormings (la completa el project en el Sheet)
   const cf = SpreadsheetApp.getActive().getSheetByName('Config');
   if (cf && rows_('Config').map(r => r[0]).indexOf('CLAVE_BRAINSTORMING') < 0) cf.appendRow(['CLAVE_BRAINSTORMING', '', 'Contraseña del equipo para la web de brainstormings: el panel se la muestra a quien entró con la clave del equipo']);
+  if (cf && rows_('Config').map(r => r[0]).indexOf('LINK_IDENTIDAD') < 0) cf.appendRow(['LINK_IDENTIDAD', '', 'Link secreto del panel de identidad (planilla Briefs de identidad Ideamia → menú Brief Ideamia → Ver link del panel). Solo lo reciben el project y dirección, con la clave del project']);
   if (cf && rows_('Config').map(r => r[0]).indexOf('DISCORD_PUENTE') < 0) cf.appendRow(['DISCORD_PUENTE', '', 'Dirección del Worker de Cloudflare que hace de puente con Discord (ej. https://panel-discord.tu-usuario.workers.dev)']);
   if (cf && rows_('Config').map(r => r[0]).indexOf('DISCORD_SERVIDOR') < 0) cf.appendRow(['DISCORD_SERVIDOR', '', 'ID del servidor de Discord del equipo (Discord con modo desarrollador → clic derecho en el servidor → Copiar ID del servidor)']);
   // columna F de Equipo: usuario de Discord de cada uno (para sus menciones)
@@ -764,6 +767,7 @@ function actualizar(desdeWeb) {
     }
     // filtro de CM y privados de Discord (antes de guardar: así la foto ya refleja a qué lista fue cada pieza). Si falla, no corta la actualización.
     try { privadosEnviar_(snap, cat, cfg); } catch (e) { P.setProperty('PRIVADOS_NOTAS', (new Date().toISOString() + ' · ERROR: ' + String(e.message || e)).slice(0, 900)); }
+    try { revisionInmediatos_(snap, cat, cfg); } catch (e) { console.warn('revisionInmediatos_: ' + e.message); }   // urgentes y lo que sale hoy, a Ivo y Joaquín (15/11/2026)
     try { adsPedidosAvisar_(cfg); } catch (e) { P.setProperty('ADS_NOTA', new Date().toISOString() + ' · ERROR: ' + String(e.message || e).slice(0, 200)); }
     try { planEvaluar_(snap, cat, cfg); } catch (e) { P.setProperty('PLAN_NOTA', new Date().toISOString() + ' · ERROR: ' + String(e.message || e).slice(0, 200)); }
     try { recProcesar_(cfg); } catch (e) { P.setProperty('REC_NOTA', new Date().toISOString() + ' · ERROR: ' + String(e.message || e).slice(0, 200)); }
@@ -1160,7 +1164,7 @@ function reportesConfig_() {
     const md = /MONTHLY_DEADLINE_DAY:\s*(\d+)/.exec(t); if (md) cfg.mesDia = +md[1];
     const hh = /DEADLINE_HOUR:\s*(\d+)/.exec(t); if (hh) cfg.hora = +hh[1];
   } catch (e) {}
-  if (cfg.marcas.length && pruebaRepSheet_()) cfg.marcas.push({ slug: PRUEBA.slug, sm: PRUEBA.sm, cm: '' });   // plataforma de prueba de Joaquín
+  // (3/11/2026: la plataforma de prueba ya no entra en Reportes)
   if (cfg.marcas.length) c.put('repcfg', JSON.stringify(cfg), 21600);
   return cfg;
 }
@@ -2271,24 +2275,92 @@ function cmRapidos_(snap, cat, cfg, dry) {
   if (!dry) P.setProperty('CM_VISTAS', cms.map(c => corto(c.id)).join(',').slice(0, 8800));
   return out;
 }
-/* Ivo (dirección), a la mañana: qué tiene para revisar (diseños y videos en revisión, cuánto hace que esperan), pedidos extra que vencen
-   y lo urgente pendiente. Sale por el bot "Ideamia Revisión". Necesita DISCORD_ID_IVO en Config. */
+/* Ivo (dirección) y Joaquín, por privado desde el bot "Ideamia Revisión".
+   15/11/2026 (Joaquín): nada tarjeta por tarjeta. El día después de cada entrega de las diseñadoras (martes por la del lunes, viernes por
+   la del jueves) llega UN resumen: cuánto hay en revisión por marca (diseño y producción), qué mirar primero (sale hoy/mañana o es urgente)
+   y qué faltó entregar. Los otros días hábiles solo los pedidos extra que vencen. Lo urgente va al momento (revisionInmediatos_). */
 function revisionRecordatorios_(snap, cat, cfg, ahora) {
-  const id = idDiscord_(cfg, 'ivo'); if (!id) return [];
-  const pz = (snap.cards || []).filter(c => c.cat === 'pieza'), en2 = ymd_(new Date(ahora.getTime() + 2 * 864e5)), nom = s => nombreMarca_(cat, s);
-  const rev = pz.filter(c => c.etapa === 'revision'), ext = pz.filter(c => /pedido|extra/.test(norm_(c.lista || '')) && c.etapa !== 'revision' && c.due && ymd_(new Date(c.due)) <= en2);
-  const urg = pz.filter(c => (c.etapa === 'pendiente' || c.etapa === 'correccion') && (c.lab || []).some(l => /urgente/.test(norm_(l))));
-  if (!rev.length && !ext.length && !urg.length) return [];
-  const porMarca = L => { const g = {}; L.forEach(c => g[c.m[0]] = (g[c.m[0]] || 0) + 1); return Object.keys(g).sort((a, b) => g[b] - g[a]).map(s => nom(s) + ' ' + g[s]).join(' · '); };
-  const viejas = rev.filter(c => c.act && Date.now() - new Date(c.act).getTime() > 48 * 36e5).length;
-  const L = [];
-  if (rev.length) { const dis = rev.filter(c => c.tipo !== 'produccion'), vid = rev.filter(c => c.tipo === 'produccion'); L.push('👀 **Para revisar:** ' + dis.length + ' diseño' + (dis.length === 1 ? '' : 's') + ' y ' + vid.length + ' video' + (vid.length === 1 ? '' : 's') + (viejas ? ' (' + viejas + ' esperan hace más de 2 días)' : ''), porMarca(rev)); }
-  // cada parte a su chat: revisión → Revisión, pedidos extra → Pedidos, urgentes → Urgentes (22/10/2026)
+  const dest = [['ivo', idDiscord_(cfg, 'ivo')]]; try { dest.push(['project', idJoaquin_(cfg)]); } catch (e) {}
+  const para = dest.filter((x, i) => x[1] && dest.findIndex(y => y[1] === x[1]) === i); if (!para.length) return [];
+  const dow = ahora.getDay(), hoyMs = Date.parse(ymd_(ahora) + 'T00:00:00Z');
+  const dias = iso => Math.round((Date.parse(Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM-dd') + 'T00:00:00Z') - hoyMs) / 864e5);
+  const dm = iso => Utilities.formatDate(new Date(iso), TZ, 'dd/MM'), hm = iso => Utilities.formatDate(new Date(iso), TZ, 'HH:mm');
+  const pz = (snap.cards || []).filter(c => c.cat === 'pieza' && !c.salio), nom = s => nombreMarca_(cat, s);
+  const urgL = c => (c.lab || []).some(l => /urgente/.test(norm_(l))), fecha = c => c.salida || c.due || null;
   const out = [], pie = ['', 'Panel: https://ideamiacontacto-lab.github.io/panel-ideamia/'];
-  if (L.length) out.push({ clave: 'ivo', id: id, bot: 'revision', textos: trozos_('Buen día Ivo.', L.concat(pie)) });
-  if (ext.length) out.push({ clave: 'ivo', id: id, bot: '', textos: trozos_('Buen día Ivo. 🧾 **Pedidos extra que vencen:**', ext.map(c => '• ' + nom(c.m[0]) + ' · ' + String(c.n).slice(0, 70) + ' · ' + ymd_(new Date(c.due)).slice(8) + '/' + ymd_(new Date(c.due)).slice(5, 7) + ' · ' + c.url).concat(pie)) });
-  if (urg.length) out.push({ clave: 'ivo', id: id, bot: 'urgentes', textos: trozos_('Buen día Ivo. 🔥 **Urgentes sin entregar:**', urg.map(c => '• ' + nom(c.m[0]) + ' · ' + String(c.n).slice(0, 70) + ' · ' + (c.ourl || c.url)).concat(pie)) });
+  const saludo = k => k === 'ivo' ? 'Buen día Ivo.' : 'Buen día.';
+  const ext = pz.filter(c => /pedido|extra/.test(norm_(c.lista || '')) && c.etapa !== 'revision' && c.due && dias(c.due) <= 2);
+  if (ext.length) para.forEach(d => out.push({ clave: d[0], id: d[1], bot: '', textos: trozos_(saludo(d[0]) + ' 🧾 **Pedidos extra que vencen:**', ext.map(c => '• ' + nom(c.m[0]) + ' · ' + String(c.n).slice(0, 70) + ' · ' + dm(c.due) + ' · ' + c.url).concat(pie)) }));
+  if (dow === 0 || dow === 6) return out;
+  // 15/11/2026 (Joaquín): por marca. Videos (reels y contenido H) en revisión: todos los días hábiles, con cuándo salen.
+  // Diseños en revisión: martes y viernes (el día después de la entrega), más lo que faltó entregar. Los otros días, solo los diseños
+  // en revisión que salen hoy o mañana.
+  const entrega = dow === 2 || dow === 5, t = c => fecha(c) ? Date.parse(fecha(c)) : 9e15;
+  const cuando = c => { const f = fecha(c); if (!f) return ''; const d = dias(f); return ' · sale ' + (d < 0 ? 'el ' + dm(f) + ' (ya pasó)' : d === 0 ? 'HOY' : d === 1 ? 'mañana' : d === 2 ? 'pasado mañana (' + dm(f) + ')' : 'el ' + dm(f)); };
+  const fila = c => '   • ' + (c.tipo === 'produccion' ? (c.formato === 'historia' ? 'Contenido H' : 'Reel') : 'Diseño') + ' · ' + String(c.n).slice(0, 60) + (urgL(c) ? ' · URGENTE' : '') + cuando(c) + ' · ' + c.url;
+  const rev = pz.filter(c => c.etapa === 'revision' && (c.tipo === 'produccion' || (c.tipo === 'diseno' && (entrega || urgL(c) || (fecha(c) && dias(fecha(c)) <= 1)))));
+  const L = [];
+  if (rev.length) {
+    const g = {}; rev.forEach(c => (g[c.m[0] || '?'] = g[c.m[0] || '?'] || []).push(c));
+    L.push('👀 **Para revisar** (ordenado por marca, lo que sale antes primero):');
+    Object.keys(g).sort((a, b) => g[b].length - g[a].length).forEach(k => { const v = g[k].filter(c => c.tipo === 'produccion').length, d = g[k].length - v;
+      L.push('**' + nom(k).toUpperCase() + '**: ' + [d ? d + ' diseño' + (d === 1 ? '' : 's') : '', v ? v + ' video' + (v === 1 ? '' : 's') : ''].filter(Boolean).join(' y '));
+      g[k].sort((a, b) => t(a) - t(b)).slice(0, 10).forEach(c => L.push(fila(c))); if (g[k].length > 10) L.push('   … y ' + (g[k].length - 10) + ' más'); });
+  }
+  if (!entrega) { if (L.length) para.forEach(d => out.push({ clave: d[0], id: d[1], bot: 'revision', textos: trozos_(saludo(d[0]), L.concat(pie)) })); return out; }
+  // lo que no se entregó ayer: sigue en Pendiente de diseño y sale dentro de ese lote (misma cuenta que avisosDisenoArmar_)
+  const finLote = dow === 2 ? 8 : 9;
+  const falt = pz.filter(c => c.tipo === 'diseno' && c.etapa === 'pendiente' && !/pedido/.test(norm_(c.lista || '')) && fecha(c) && dias(fecha(c)) <= finLote);
+  if (falt.length) { const f = {}; falt.forEach(c => f[c.m[0]] = (f[c.m[0]] || 0) + 1);
+    L.push('', '📦 **Faltó entregar** (siguen en Pendiente de diseño): ' + Object.keys(f).sort((a, b) => f[b] - f[a]).map(k => nom(k) + ' ' + f[k]).join(' · ')); }
+  const urg = pz.filter(c => (c.etapa === 'pendiente' || c.etapa === 'correccion') && urgL(c));
+  if (urg.length) { const f = {}; urg.forEach(c => f[c.m[0]] = (f[c.m[0]] || 0) + 1);
+    L.push('', '🔥 **Urgentes sin entregar:** ' + Object.keys(f).map(k => nom(k) + ' ' + f[k]).join(' · ')); }
+  if (!L.length) return out;
+  para.forEach(d => out.push({ clave: d[0], id: d[1], bot: 'revision', textos: trozos_(saludo(d[0]) + ' Resumen de revisión después de la entrega de ayer (' + (dow === 2 ? 'lunes' : 'jueves') + '):', L.concat(pie)) }));
   return out;
+}
+/* 15/11/2026 (Joaquín): al momento, por privado a Ivo y a Joaquín (bot Revisión): una tarjeta urgente que se acaba de cargar y sale hoy,
+   o una tarjeta en revisión que sale hoy (o es urgente), con la hora en que vence. Una sola vez por tarjeta y etapa; todo lo nuevo de una
+   misma vuelta sale en un solo mensaje. Días hábiles de 8 a 21 (lo del fin de semana sale el lunes a la mañana). */
+function revisionInmediatos_(snap, cat, cfg) {
+  if (/^no$/i.test(String(cfg.PRIVADOS_DISCORD || 'si').trim())) return { saltado: 'privados apagados' };
+  if (!snap.generado || Date.now() - new Date(snap.generado).getTime() > 36e5) return { saltado: 'foto vieja' };
+  const ahora = hoyAR_(), dow = ahora.getDay(), h = ahora.getHours(), hoy = ymd_(ahora);
+  const diaDe = iso => Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM-dd'), dm = iso => Utilities.formatDate(new Date(iso), TZ, 'dd/MM'), hm = iso => Utilities.formatDate(new Date(iso), TZ, 'HH:mm');
+  const fecha = c => c.salida || c.due || null, urgL = c => (c.lab || []).some(l => /urgente/.test(norm_(l)));
+  const cand = (snap.cards || []).filter(c => c.cat === 'pieza' && !c.salio && (c.tipo === 'diseno' || c.tipo === 'produccion') && (
+    (c.etapa === 'revision' && (urgL(c) || (fecha(c) && diaDe(fecha(c)) <= hoy))) ||
+    (c.etapa === 'pendiente' && urgL(c) && fecha(c) && diaDe(fecha(c)) <= hoy)));
+  const clave = c => String(c.id).slice(-8) + c.etapa.charAt(0) + (fecha(c) && diaDe(fecha(c)) <= hoy ? hoy.slice(5) : '');   // lo que sale hoy se avisa ese día aunque ya se haya avisado antes
+  const previo = P.getProperty('REV_AVISADOS'), vistos = String(previo || '').split(',');
+  const guardar = L => P.setProperty('REV_AVISADOS', L.join(',').slice(0, 8800) || '-');
+  if (previo == null) { guardar(cand.map(clave)); return { primera: cand.length }; }   // la primera vez solo anota lo que ya había
+  if (dow === 0 || dow === 6 || h < 8 || h >= 21) return { saltado: 'fuera de horario' };
+  const nuevos = cand.filter(c => vistos.indexOf(clave(c)) < 0);
+  if (!nuevos.length) { guardar(vistos.filter(k => cand.some(c => clave(c) === k))); return { nuevos: 0 }; }
+  const nom = s => nombreMarca_(cat, s);
+  const L = nuevos.slice(0, 15).map(c => { const f = fecha(c), d = f ? diaDe(f) : '';
+    const que = c.etapa === 'pendiente' ? '🔴 Se cargó una **urgente** en ' + (c.tipo === 'produccion' ? 'producción' : 'Pendiente de diseño') : '👀 En **revisión** (' + (c.tipo === 'produccion' ? 'video' : 'diseño') + ')' + (urgL(c) ? ' · URGENTE' : '');
+    return '• ' + que + ' · **' + nom(c.m[0]) + '** · ' + String(c.n).slice(0, 70) + (f ? ' · ' + (d < hoy ? 'tenía que salir el ' + dm(f) : d === hoy ? 'sale hoy' : 'sale el ' + dm(f)) : '') +
+      (c.due ? ' · vence ' + (diaDe(c.due) === hoy ? 'hoy a las ' + hm(c.due) : 'el ' + dm(c.due) + ' a las ' + hm(c.due)) : '') + '\n  ' + (c.ourl || c.url); });
+  if (nuevos.length > 15) L.push('… y ' + (nuevos.length - 15) + ' más (están en el panel)');
+  const enc = 'Che, ' + (nuevos.length === 1 ? 'hay una tarjeta' : 'hay ' + nuevos.length + ' tarjetas') + ' para mirar ya:';
+  const ids = [idDiscord_(cfg, 'ivo')]; try { ids.push(idJoaquin_(cfg)); } catch (e) {}
+  let ok = 0; ids.filter((x, i, a) => x && a.indexOf(x) === i).forEach(id => trozos_(enc, L).forEach(t => { try { discordPrivado_(id, t, 'revision'); ok++; } catch (e) { console.warn('revisionInmediatos_: ' + e.message); } }));
+  if (ok) guardar(vistos.filter(k => cand.some(c => clave(c) === k)).concat(nuevos.map(clave)));
+  return { nuevos: nuevos.length, enviados: ok };
+}
+/* PRUEBA sin efectos: qué le llegaría hoy a Ivo y a Joaquín (resumen de revisión) y qué saldría al momento ahora. No manda ni anota nada. */
+function probarAvisosRevision() {
+  const snap = leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json'), cat = catalogo_(), cfg = config_(), hoy = hoyAR_();
+  [0, 1, 2, 3, 4].forEach(n => { const d = new Date(hoy.getTime() + n * 864e5); if (d.getDay() === 0 || d.getDay() === 6) return;
+    revisionRecordatorios_(snap, cat, cfg, d).forEach(m => console.log('=== ' + ymd_(d) + ' → ' + m.clave + ' (bot ' + (m.bot || 'pedidos') + ')\n' + m.textos.join('\n---\n'))); });
+  const fecha = c => c.salida || c.due || null, hoyS = ymd_(hoy), urgL = c => (c.lab || []).some(l => /urgente/.test(norm_(l)));
+  const cand = (snap.cards || []).filter(c => c.cat === 'pieza' && !c.salio && (c.tipo === 'diseno' || c.tipo === 'produccion') && (
+    (c.etapa === 'revision' && (urgL(c) || (fecha(c) && Utilities.formatDate(new Date(fecha(c)), TZ, 'yyyy-MM-dd') <= hoyS))) ||
+    (c.etapa === 'pendiente' && urgL(c) && fecha(c) && Utilities.formatDate(new Date(fecha(c)), TZ, 'yyyy-MM-dd') <= hoyS)));
+  console.log('Al momento, hoy calificarían ' + cand.length + ': ' + cand.map(c => c.n).join(' | ').slice(0, 800) + ' · ya anotadas: ' + String(P.getProperty('REV_AVISADOS') || '(ninguna, la primera vez solo anota)').split(',').length);
 }
 /* PRUEBA (desde el editor): manda a Joaquín un mensaje desde cada bot por tema y anota en el registro cuál salió bien. */
 function probarBots() {
@@ -2506,6 +2578,7 @@ function privadosArmar_(snap, cat, cfg, opciones) {
           const cuerpo = b.split('\n').slice(1).join('\n'); if (!cuerpo) return;
           if (/^🧾/.test(b)) sumar(AV_MARCAS[k].quien, ['**' + m.marca + '** · pedidos extra:', cuerpo], '');
           else if (/^✏️/.test(b)) sumar(AV_MARCAS[k].quien, ['**' + m.marca + '** · correcciones en Rediseñar:', cuerpo], 'diseno');
+          else if (/^📌/.test(b)) sumar(AV_MARCAS[k].quien, ['**' + m.marca + '** · ' + b.split('\n')[0].replace(/^📌 \*\*|\*\*/g, '').trim() + ':', cuerpo], 'plan');   // el día antes de la entrega (14/11/2026)
         });
         const falt = String(m.texto).split('\n\n').filter(b => /^📦/.test(b))[0]; if (!falt) return;
         const L = falt.split('\n').slice(1).filter(x => /^•/.test(x)); if (!L.length) return;
@@ -2514,10 +2587,7 @@ function privadosArmar_(snap, cat, cfg, opciones) {
         (resumen[AV_MARCAS[k].quien] = resumen[AV_MARCAS[k].quien] || []).push('• **' + m.marca + '**: ' + (det.length > 1 ? L.length + ' · ' + det.slice(0, -1).join(', ') + ' y ' + det.slice(-1) : det[0]));
       });
       Object.keys(resumen).forEach(id => sumar(id, ['**Esto quedó sin entregar de la entrega de ayer** (el detalle está en el canal de cada marca):'].concat(resumen[id]), 'plan'));
-      // b) todos los días: lo que sale mañana y sigue pendiente (lo cargaron tarde o es urgente), tarjeta por tarjeta, para que avise si no llega
-      const porSalir = disenoPorSalir_(snap, hoyD), salen = {};
-      Object.keys(porSalir).forEach(k => porSalir[k].forEach(c => (salen[AV_MARCAS[k].quien] = salen[AV_MARCAS[k].quien] || []).push('• **' + AV_MARCAS[k].marca + '** · ' + String(c.n).slice(0, 70) + ((c.lab || []).some(x => /urgente/.test(norm_(x))) ? ' · URGENTE' : '') + ' · sale ' + fechaAR_(c.salida) + ' · ' + c.url)));
-      Object.keys(salen).forEach(id => sumar(id, ['**' + (salen[id].length === 1 ? 'Esta pieza sale' : 'Estas piezas salen') + (hoyD.getDay() === 6 ? ' entre mañana y el lunes' : ' mañana') + ' y ' + (salen[id].length === 1 ? 'sigue pendiente' : 'siguen pendientes') + ':**'].concat(salen[id], ['Si no llegás, avisá así vemos cómo resolverlo.']), 'urgentes'));
+      // b) (14/11/2026) el privado diario de "esto sale mañana y sigue pendiente" se sacó: ya sale en el canal de la marca
       Object.keys(partesDe).forEach(kb => { const [id, bot] = kb.split('|'); para(id === AV_LUISI ? 'luisi' : id === AV_ZAIRA ? 'zaira' : 'diseño', id,
         trozos_(id === AV_LUISI ? 'Hola Luisi.' : id === AV_ZAIRA ? 'Hola Zaira.' : 'Hola.', partesDe[kb].reduce((a, b) => a.concat(a.length ? [''] : [], b), [])), bot); });
     } else notas.push('Diseñadoras · no está cargado Avisos.gs, no se arma su privado');
@@ -2620,6 +2690,8 @@ function privadosArmar_(snap, cat, cfg, opciones) {
     // 10) CM (Ale) y dirección (Ivo): resumen de la mañana, cada uno desde su bot
     try { cmRecordatorios_(snap, cat, cfg, o.ahora || hoyAR_()).forEach(m => para(m.clave, m.id, m.textos, (m.bot != null ? m.bot : 'diseno'))); }
     catch (e) { notas.push('CM · ' + String(e.message || e).slice(0, 120)); }
+    try { extrasRecordatorio_(cfg, o.ahora || hoyAR_()).forEach(m => para(m.clave, m.id, m.textos, m.bot)); }   // fin de mes: pedidos extra a pagar (28/11/2026)
+    catch (e) { notas.push('Extras · ' + String(e.message || e).slice(0, 120)); }
     try { revisionRecordatorios_(snap, cat, cfg, o.ahora || hoyAR_()).forEach(m => para(m.clave, m.id, m.textos, (m.bot != null ? m.bot : 'revision'))); }
     catch (e) { notas.push('Revisión · ' + String(e.message || e).slice(0, 120)); }
     // 9) Producciones de los filmmakers: viernes la semana que viene, recetas (encargada), mañana; lunes a Joaquín
@@ -2635,7 +2707,7 @@ function privadosArmar_(snap, cat, cfg, opciones) {
 function privadosEnviar_(snap, cat, cfg) {
   const ahora = hoyAR_(), hoyId = ymd_(ahora), activos = !/^no$/i.test(String(cfg.PRIVADOS_DISCORD || 'si').trim());
   // diarios: de lunes a sábado, en la primera lectura entre las 9 y las 12 (si a esa hora el panel no corrió, ese día no salen: mejor que mandarlos tarde)
-  const diarios = activos && ahora.getDay() !== 0 && ahora.getHours() >= 9 && ahora.getHours() < 12 && P.getProperty('PRIVADOS_DIA') !== hoyId;
+  const diarios = activos && ahora.getDay() !== 0 && ahora.getDay() !== 6 && ahora.getHours() >= 9 && ahora.getHours() < 12 && P.getProperty('PRIVADOS_DIA') !== hoyId;
   const r = privadosArmar_(snap, cat, cfg, { dry: false, diarios: diarios, ahora: ahora });
   const fallaron = {}; let error = '';
   // lo que le toca a una misma persona desde un mismo bot en esta vuelta sale junto, en la menor cantidad de mensajes (hasta 1800 caracteres cada uno)
@@ -2735,12 +2807,13 @@ function guionesResumenArmar_(snap, cat, cfg, ahora) {
   const diaDe = iso => Math.round((new Date(Utilities.formatDate(new Date(iso), TZ, "yyyy-MM-dd'T'00:00:00")).getTime() - hoy.getTime()) / 864e5);
   const arroba = clave => { const id = clave === 'fede' ? (idDiscord_(cfg, 'fede') || GU_FEDE) : idDiscord_(cfg, clave); return id ? '<@' + id + '>' : ''; };
   const titulo = c => /^https?:\/\//.test(String(c.n)) ? 'Guion sin título (no encuentro la idea original)' : String(c.n).slice(0, 90);
-  const marcas = {}; (snap.tableros || []).filter(b => b.tipo === 'guiones' && b.marca).forEach(b => marcas[b.marca] = { ver: [], fede: [], corr: [] });
+  const marcas = {}; (snap.tableros || []).filter(b => b.tipo === 'guiones' && b.marca).forEach(b => marcas[b.marca] = { ver: [], fede: [], corr: [], conf: [] });
   (snap.cards || []).forEach(c => {
     if (c.cat !== 'guion' || c.salio || !marcas[c.m[0]]) return;
     const g = marcas[c.m[0]], sale = c.salida ? ' · sale el ' + dm(c.salida) : '', link = ' · ' + c.url;
     if (c.gest === 'revisar') g.ver.push('• **' + titulo(c) + '**' + sale + link);
     else if (c.gest === 'correccion') g.corr.push('• **' + titulo(c) + '**' + sale + link);
+    else if (c.gest === 'confirmar') g.conf.push('• **' + titulo(c) + '**' + sale + link); // guion terminado, falta info o el OK del cliente (lista aparte, pedido de Joaquín 4/12/2026)
     else if (c.gest === 'pendiente') {
       const d = c.entrega ? diaDe(c.entrega) : null;
       if (d !== null && d > 7) return; // lo que se entrega más adelante no hace ruido hoy
@@ -2752,11 +2825,12 @@ function guionesResumenArmar_(snap, cat, cfg, ahora) {
     const g = marcas[slug], m = cat.marcas.filter(x => x.slug === slug)[0] || {}, sm = arroba(m.sm);
     nVer += g.ver.length; nFede += g.fede.length; nCorr += g.corr.length;
     // marcas sin guiones para ver, en corrección ni por entregar no se nombran (antes decía "presenta las ideas nuevas" igual y confundía, pedido de Joaquín 20/10/2026)
-    if (!g.ver.length && !g.corr.length && !g.fede.length) return;
+    if (!g.ver.length && !g.corr.length && !g.fede.length && !g.conf.length) return;
     if (sm) personas[sm] = 1;
     lineas.push('', '**' + nombreMarca_(cat, slug).toUpperCase() + '**' + (sm ? ' · ' + sm : ''));
     if (g.ver.length) { lineas.push('Para ver hoy (' + g.ver.length + '):'); g.ver.forEach(x => lineas.push(x)); }
     if (g.corr.length) { lineas.push(arroba('fede') + ' en corrección (' + g.corr.length + '):'); g.corr.forEach(x => lineas.push(x)); }
+    if (g.conf.length) { lineas.push('Por confirmar con el cliente (' + g.conf.length + '), el guion está terminado pero falta info o el OK' + (sm ? ', ' + sm + ' fijate qué falta' : '') + ':'); g.conf.forEach(x => lineas.push(x)); }
     if (g.fede.length) { lineas.push(arroba('fede') + ' por entregar (' + g.fede.length + '):'); g.fede.sort((a, b) => a.d - b.d).forEach(x => lineas.push(x.t)); }
   });
   const film = cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).map(p => arroba(p.clave)).filter(Boolean);
@@ -2804,9 +2878,12 @@ function canalProduccion_(cat, cfg, slug) {
   const m = cat.marcas.filter(x => x.slug === slug)[0], forzado = String(cfg['CANAL_PRODUCCION_' + String(slug).toUpperCase().replace(/[^A-Z0-9]+/g, '_')] || '').trim();
   return /^\d{15,22}$/.test(forzado) ? forzado : (canalesProduccion_(cat, cfg)[slug] || '');
 }
+// canal de Discord del CM de cada marca (los mismos que usaban los escenarios "cm - <marca> programable" de Make, 14/11/2026)
+const CM_CANALES = { '1talquecocina': '1514708685480394833', dyb: '1390471250459099278', 'gabriel-varisco': '1390471335162941653', isco: '1390469091810087094',
+  'quality-mayorista': '1407025880022388838', 'quality-tienda': '1390469274027561136', sfb: '1390468696044081283', tritato: '1509678210130903051', 'vice-burger': '1556773906294112406' };
 function avisosCanalArmar_(snap, cat, cfg, ahora) {
   const out = [], notas = [], dow = ahora.getDay(), hoyMs = Date.parse(ymd_(ahora) + 'T00:00:00Z');
-  if (dow === 0) return { mensajes: out, notas: notas };
+  if (dow === 0 || dow === 6) return { mensajes: out, notas: notas };   // 14/11/2026: el fin de semana no sale nada (el viernes avisa lo del lunes)
   const diasA_ = f => Math.round((Date.parse(Utilities.formatDate(new Date(f), TZ, 'yyyy-MM-dd') + 'T00:00:00Z') - hoyMs) / 864e5);
   const dm = f => Utilities.formatDate(new Date(f), TZ, 'dd/MM');
   const urgente = c => (c.lab || []).some(x => /urgente/.test(norm_(x)));
@@ -2817,36 +2894,54 @@ function avisosCanalArmar_(snap, cat, cfg, ahora) {
   cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).forEach(p => {
     const id = idDiscord_(cfg, p.clave), arroba = id ? '<@' + id + '>' : p.nombre;
     const pend = pendientesFilm_(snap, filmConfig_(cfg, cat)).map(c => Object.assign({}, c, { dp: diasA_(new Date(c.salida).getTime() - (c.formato === 'historia' ? 24 : 48) * 36e5), ds: diasA_(c.salida) }));
-    const porMarca = {}; pend.forEach(c => { const g = porMarca[c.m[0]] = porMarca[c.m[0]] || { hoy: [], prox: [] }; if (c.dp === 0) g.hoy.push(c); if (dow === 5 && c.ds >= 3 && c.ds <= 9) g.prox.push(c); });
+    // 14/11/2026 (Joaquín): el aviso es 3 días HÁBILES antes de la fecha en que la tiene que cargar (no el mismo día); el de "te cargaron
+    // una tarjeta" lo sigue mandando Make en el momento. Si esa fecha cae en fin de semana, el aviso sale el viernes.
+    const habiles = n => { let k = 0; for (let d = 1; d <= n; d++) { const w = new Date(hoyMs + d * 864e5).getUTCDay(); if (w !== 0 && w !== 6) k++; } return k; };
+    // (14/11/2026, segunda vuelta) tres avisos por pieza, siempre en día hábil: 5 días hábiles antes ("la semana que viene"), 3 días hábiles
+    // antes y el día hábil anterior. Si la fecha de entrega cae sábado o domingo, cuenta como el viernes anterior.
+    // 15/11/2026 (Joaquín): contenido H y reels: 3 días hábiles antes y el MISMO día ("acordate que hoy tenés que subir esto");
+    // los reels además una semana antes ("si no lo coordinaste, el video se da de baja"). Sin el recordatorio del día anterior.
+    const porMarca = {}; pend.forEach(c => { const g = porMarca[c.m[0]] = porMarca[c.m[0]] || { sem: [], tres: [], hoy: [] };
+      let dl = c.dp; const wd = new Date(hoyMs + dl * 864e5).getUTCDay(); if (wd === 6) dl -= 1; else if (wd === 0) dl -= 2;
+      if (dl < 0) return; const h = habiles(dl); c.dl = dl;
+      if (dl === 0) g.hoy.push(c); else if (h === 3) g.tres.push(c); else if (h === 5 && tipoF(c) === 'reel') g.sem.push(c); });
     Object.keys(porMarca).forEach(slug => {
-      const g = porMarca[slug], lineas = [];
-      if (g.hoy.length) {
-        lineas.push('**Hoy ' + (g.hoy.length === 1 ? 'tiene que quedar entregada esta pieza' : 'tienen que quedar entregadas estas piezas') + ':**');
-        g.hoy.forEach(c => lineas.push('• ' + Tipo[tipoF(c)] + ' · **' + String(c.n).slice(0, 80) + '**' + (c.etapa === 'correccion' ? ' · a corregir' : '') + (urgente(c) ? ' · URGENTE' : '') + ' · sale el ' + dm(c.salida) + ' · ' + c.url));
-        lineas.push('Si no vas a llegar, avisale al director creativo.');
-      }
-      if (g.prox.length) lineas.push((lineas.length ? '\n' : '') + '**La semana que viene tenés que entregar:** ' + cuenta(g.prox) + '.');
+      const g = porMarca[slug], lineas = [], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      const cuandoE = c => { const d = new Date(hoyMs + c.dl * 864e5); return (c.dl === 0 ? 'hoy' : c.dl === 1 ? 'mañana' : 'el ' + DIA[d.getUTCDay()]) + ' ' + ('0' + d.getUTCDate()).slice(-2) + '/' + ('0' + (d.getUTCMonth() + 1)).slice(-2); };
+      const vence = c => c.due ? ' · vence ' + dm(c.due) + ' a las ' + Utilities.formatDate(new Date(c.due), TZ, 'HH:mm') : '';   // la tarjeta de producción casi nunca tiene vencimiento propio: se muestra la hora en que sale
+      const fila = c => '• ' + Tipo[tipoF(c)] + ' · **' + String(c.n).slice(0, 80) + '**' + (c.etapa === 'correccion' ? ' · a corregir' : '') + (urgente(c) ? ' · URGENTE' : '') + ' · entregala ' + cuandoE(c) + vence(c) + ' (sale el ' + dm(c.salida) + ' a las ' + Utilities.formatDate(new Date(c.salida), TZ, 'HH:mm') + ') · ' + c.url;
+      if (g.hoy.length) { lineas.push('🔔 **Acordate que hoy tenés que entregar:**'); g.hoy.forEach(c => lineas.push(fila(c))); }
+      if (g.tres.length) { lineas.push((lineas.length ? '\n' : '') + '⏳ **En 3 días hábiles tenés que entregar:**'); g.tres.forEach(c => lineas.push(fila(c))); }
+      if (g.sem.length) { lineas.push((lineas.length ? '\n' : '') + '📅 **La semana que viene tenés que entregar estos reels. Si no lo coordinaste, el video se va a dar de baja:**'); g.sem.forEach(c => lineas.push(fila(c))); }
+      if (lineas.length) lineas.push('Si no vas a llegar, avisale al director creativo.');
       if (!lineas.length) return;
       const canal = canalProduccion_(cat, cfg, slug);
       if (!canal) { notas.push('Filmmaker · ' + nombreMarca_(cat, slug) + ' no tiene canal de producción reconocido (se puede cargar CANAL_PRODUCCION_' + slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_') + ' en Config)'); return; }
       trozos_('🎬 ' + arroba + ' · **' + nombreMarca_(cat, slug).toUpperCase() + '**', lineas).forEach(t => out.push({ canal: canal, texto: t.slice(0, 1950) }));
     });
   });
-  // diseñadoras: lo que sale mañana (el sábado también lo del lunes) y sigue en "Pendiente de diseño"
-  if (typeof AV_MARCAS !== 'undefined') {
-    const porTablero = {};
-    (snap.cards || []).forEach(c => {
-      if (c.cat !== 'pieza' || c.tipo !== 'diseno' || c.salio || c.etapa !== 'pendiente' || !c.salida || /pedido/.test(norm_(c.lista))) return;
-      const k = norm_(c.tablero), ds = diasA_(c.salida); if (!AV_MARCAS[k] || !(ds >= 1 && ds <= (dow === 6 ? 2 : 1))) return;
-      (porTablero[k] = porTablero[k] || []).push(c);
+  // diseñadoras: 15/11/2026 (Joaquín) ya no sale el aviso diario "sale mañana y sigue pendiente": solo el resumen del día antes de la entrega (Avisos.gs)
+  // CM (14/11/2026, Joaquín: "cada vez que al CM se le manda una tarjeta para programar, le llega un aviso: súper tedioso"):
+  // los avisos de Make por tarjeta ahora salen solo si es Urgente; en su lugar, un resumen por la mañana en el canal del CM
+  // de cada marca con lo que sale hoy y mañana y todavía no está programado (lo mismo va por privado a quien lleva el CM).
+  try {
+    cat.marcas.filter(m => m.cm && CM_CANALES[m.slug]).forEach(m => {
+      // 15/11/2026 (Joaquín): "acordate que HOY tenés que subir esto" (el viernes también lo del finde), por marca, y además lo que sale
+      // hoy y todavía está en revisión (Ivo no lo aprobó), para que el CM esté al tanto.
+      const hasta = dow === 5 ? 2 : 0, noRedes = c => (c.lab || []).some(x => /impres|no se publica|no publicable/.test(norm_(x)));   // 15/11/2026: lo impreso (flyers, vouchers) no es del CM
+      const L = cmDia_(snap, [m], ahora).filter(c => !noRedes(c) && c.estado !== 'programado' && c.estado !== 'publicado' && diasA_(c.due) >= 0 && diasA_(c.due) <= hasta);
+      const enRev = (snap.cards || []).filter(c => c.cat === 'pieza' && !c.salio && !noRedes(c) && c.etapa === 'revision' && c.m[0] === m.slug && (c.salida || c.due) && diasA_(c.salida || c.due) >= 0 && diasA_(c.salida || c.due) <= hasta);
+      if (!L.length && !enRev.length) return;
+      const id = idDiscord_(cfg, m.cm), hora = c => Utilities.formatDate(new Date(c.due), TZ, 'HH:mm');
+      const DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      const cuando = f => diasA_(f) === 0 ? 'hoy' : 'el ' + DIA[new Date(f).getDay()];
+      const lineas = L.map(c => '• ' + cuando(c.due) + ' ' + hora(c) + ' · **' + String(c.n).slice(0, 80) + '**' + (c.prog ? '' : ' · a mano') + ((c.lab || []).some(x => /urgente/.test(norm_(x))) ? ' · URGENTE' : '') + ' · ' + (c.ourl || c.url));
+      if (enRev.length) { lineas.push('', '⚠️ **Sale' + (dow === 5 ? ' entre hoy y el domingo' : ' hoy') + ' y sigue en revisión** (Ivo todavía no la aprobó, ojo):');
+        enRev.forEach(c => lineas.push('• ' + cuando(c.salida || c.due) + ' · ' + (c.tipo === 'produccion' ? 'video' : 'diseño') + ' · **' + String(c.n).slice(0, 80) + '** · ' + (c.ourl || c.url))); }
+      if (L.length) lineas.push('Programalas desde el panel, pestaña Programar: https://ideamiacontacto-lab.github.io/panel-ideamia/');
+      trozos_('📅 ' + (id ? '<@' + id + '> · ' : '') + '**' + m.nombre.toUpperCase() + '** · ' + (L.length ? 'acordate que ' + (dow === 5 ? 'hoy y el finde' : 'hoy') + ' tenés que subir:' : 'ojo con esto de hoy:'), lineas).forEach(t => out.push({ canal: CM_CANALES[m.slug], texto: t.slice(0, 1950), cm: m.cm }));
     });
-    Object.keys(porTablero).forEach(k => {
-      const L = porTablero[k], a = AV_MARCAS[k];
-      const lineas = L.map(c => '• **' + String(c.n).slice(0, 80) + '**' + (urgente(c) ? ' · URGENTE' : '') + ' · sale el ' + dm(c.salida) + ' · ' + c.url);
-      lineas.push('Si no llegás, avisá así vemos cómo resolverlo.');
-      trozos_('⏰ <@' + a.quien + '> · **' + a.marca + '** · ' + (L.length === 1 ? 'esta pieza sale' : 'estas piezas salen') + (dow === 6 ? ' entre mañana y el lunes' : ' mañana') + ' y ' + (L.length === 1 ? 'sigue pendiente' : 'siguen pendientes') + ':', lineas).forEach(t => out.push({ canal: a.canal, texto: t.slice(0, 1950) }));
-    });
-  }
+  } catch (e) { notas.push('CM: ' + String(e.message).slice(0, 120)); }
   return { mensajes: out, notas: notas };
 }
 /* PRUEBA sin efectos: qué canales de producción reconoce por marca y qué mensajes de canal saldrían hoy y los próximos 7 días. No publica nada. */
@@ -2881,6 +2976,9 @@ function guionesResumen() {
   if (guionesDiaDeResumen_(cfg, ahora) && !viejo && /^\d{15,22}$/.test(canal)) mensajes = guionesResumenArmar_(snap, catalogo_(), cfg, ahora).textos.map(t => ({ canal: canal, texto: t.slice(0, 1950) }));
   // avisos del día para el canal de cada marca (filmmaker y diseñadoras): van en el mismo archivo, cada uno con su canal
   let deCanal = 0; if (!viejo) { try { const av = avisosCanalArmar_(snap, catalogo_(), cfg, ahora); deCanal = av.mensajes.length; mensajes = mensajes.concat(av.mensajes); if (av.notas.length) P.setProperty('CANAL_NOTAS', (new Date().toISOString() + ' · ' + av.notas.join(' | ')).slice(0, 900)); else P.deleteProperty('CANAL_NOTAS'); } catch (e) { P.setProperty('CANAL_NOTAS', new Date().toISOString() + ' · error: ' + String(e.message).slice(0, 300)); } }
+  // el resumen del CM también va por privado (una vez por día)
+  try { const hoyId = ymd_(new Date()); if (P.getProperty('CM_DM_DIA') !== hoyId) { const porCm = {}; mensajes.filter(x => x.cm).forEach(x => (porCm[x.cm] = porCm[x.cm] || []).push(x.texto));
+    Object.keys(porCm).forEach(k => { const id = idDiscord_(cfg, k); if (id) trozos_('Buen día. Tu resumen de hoy, por marca:', porCm[k].map(t => '\n' + t.replace(/<@\d+> · /, '').replace(/\nProgramalas desde el panel[^\n]*/g, '')).concat(['', 'Programalas desde el panel, pestaña Programar: https://ideamiacontacto-lab.github.io/panel-ideamia/'])).forEach(t => { try { discordPrivado_(id, t, 'equipo'); Utilities.sleep(600); } catch (e) {} }); }); if (Object.keys(porCm).length) P.setProperty('CM_DM_DIA', hoyId); } } catch (e) {}
   const f = archivo_('GUIONES_FILE_ID', 'panel-ideamia-resumen-guiones.json');
   f.setContent(JSON.stringify({ fecha: ymd_(new Date()), generado: new Date().toISOString(), fotoTrello: snap.generado || null, mensajes: mensajes }));
   return { archivo: f.getId(), mensajes: mensajes.length, deCanal: deCanal, viejo: viejo, canal: canal };
@@ -3698,6 +3796,193 @@ function agendaEvento_(e, calId, tipo, nombres) {
     link: 'https://www.google.com/calendar/event?eid=' + Utilities.base64EncodeWebSafe(id.split('@')[0] + ' ' + calId).replace(/=+$/, '')
   };
 }
+/* ---------------- FREELANCE (03/11/2026) ----------------
+   Pestaña Freelance del project: lee el Gmail de ideamia.contacto (la cuenta que corre el script) con el servicio avanzado
+   de Gmail y solo lectura. Dos cosas: los mails "[Radar freelance]" que manda la rutina de la nube (trabajos con su propuesta
+   lista para pegar) y los avisos de los portales (Contra, Upwork, Freelancer, Workana, Dribbble, Malt, Forobeta).
+   Los estados (mandada, descartada, me respondieron, visto) se guardan en la propiedad FRL_EST. */
+const FRL_PORTALES = 'from:(contra.com OR upwork.com OR freelancer.com OR workana.com OR dribbble.com OR malt.com OR malt.es OR forobeta.com)';
+function frlCuerpo_(payload, preferirHtml) {   // el texto plano del mail (o el HTML pasado a texto si no hay plano, o si se pide: el plano del Radar viene cortado cada 76 caracteres)
+  let plano = '', html = '';
+  const dec = d => { try { return Utilities.newBlob(typeof d === 'string' ? Utilities.base64DecodeWebSafe(d) : d).getDataAsString('UTF-8'); } catch (x) { return ''; } };   // el servicio avanzado trae los bytes, la API REST trae base64
+  (function rec(p) { if (!p) return; if (p.mimeType === 'text/plain' && p.body && p.body.data && !plano) plano = dec(p.body.data); else if (p.mimeType === 'text/html' && p.body && p.body.data && !html) html = dec(p.body.data); (p.parts || []).forEach(rec); })(payload);
+  if (plano && !(preferirHtml && html)) return plano;
+  return html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<hr[^>]*>/gi, '\n------------------------------\n').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n\s*\n\s*\n+/g, '\n\n');
+}
+const frlCab_ = (m, n) => ((m.payload.headers || []).filter(h => h.name.toLowerCase() === n)[0] || {}).value || '';
+const frlUrl_ = u => { const m = String(u || '').match(/google\.com\/url\?q=([^&\s]+)/); return m ? decodeURIComponent(m[1]) : String(u || '').trim(); };
+function frlRadar_(texto) {   // el mail del Radar: resumen arriba y cada trabajo separado por una línea de guiones
+  const partes = texto.replace(/\r/g, '').split(/\n-{10,}\n/), out = [];
+  const resumen = (partes.shift() || '').replace(/\n*Doc completo:.*$/s, '').trim();
+  const doc = ((texto.match(/Doc completo:\s*(\S+)/) || [])[1]) || '';
+  partes.forEach(p => {
+    const lin = p.trim().split('\n'), campo = n => { const l = lin.filter(x => x.indexOf(n) === 0)[0]; return l ? l.slice(n.length).replace(/^:/, '').trim() : ''; };   // "¿Cierra?" viene sin dos puntos
+    const i = p.indexOf('Propuesta:'), tit = (lin[0] || '').replace(/^\d+\.\s*/, '').trim();
+    if (!tit) return;
+    out.push({ t: tit, plat: campo('Plataforma'), monto: campo('Presupuesto'), cierra: campo('¿Cierra?'), link: frlUrl_(campo('Link')), prop: i >= 0 ? p.slice(i + 10).trim().replace(/https?:\/\/www\.google\.com\/url\?q=([^&\s]+)\S*/g, (a, u) => decodeURIComponent(u)) : '' });
+  });
+  return { resumen, doc: frlUrl_(doc), trabajos: out };
+}
+function frlTipo_(asunto, texto) {   // qué es cada aviso de portal, para ordenar y para no mezclar lo importante con la publicidad
+  const s = (asunto + ' ' + texto.slice(0, 400)).toLowerCase();
+  if (/hired|contratad|offer|oferta|contract (started|offer)|milestone|award(ed)? you|ganaste/.test(s)) return 'contrato';
+  if (/interview|entrevista|invit|call|llamada/.test(s)) return 'invitacion';
+  if (/message|mensaje|replied|respond|reply|wrote|te escribi|new comment/.test(s)) return 'mensaje';
+  if (/declin|rechaz|closed|cerrad|no longer|not selected|awarded to/.test(s)) return 'cerrado';
+  if (/recommend|jobs for you|new projects|digest|newsletter|webinar|tips|weekly|% off|upgrade|connects|membership|promo|verify|verific|password|contraseña|welcome|bienvenid/.test(s)) return 'ruido';
+  return 'aviso';
+}
+function freelance_() {
+  const est = JSON.parse(P.getProperty('FRL_EST') || '{}');
+  const hilos = q => ((Gmail.Users.Threads.list('me', { q: q, maxResults: 25 }) || {}).threads || []);
+  // Radar: los últimos 7 días, el más nuevo primero
+  const radar = [];
+  hilos('subject:"[Radar freelance]" newer_than:7d').slice(0, 7).forEach(h => {
+    const m = (Gmail.Users.Threads.get('me', h.id, { format: 'full' }).messages || [])[0]; if (!m) return;
+    const r = frlRadar_(frlCuerpo_(m.payload, true));
+    r.id = h.id; r.fecha = new Date(Number(m.internalDate)).toISOString(); r.asunto = frlCab_(m, 'subject');
+    r.trabajos.forEach((t, i) => { t.id = h.id + ':' + i; t.est = est[t.id] || ''; });
+    radar.push(r);
+  });
+  // avisos de los portales: 14 días
+  const avisos = [];
+  hilos(FRL_PORTALES + ' newer_than:14d').forEach(h => {
+    const ms = Gmail.Users.Threads.get('me', h.id, { format: 'full' }).messages || [], m = ms[ms.length - 1]; if (!m) return;
+    const asunto = frlCab_(m, 'subject'), de = frlCab_(m, 'from'), txt = frlCuerpo_(m.payload).replace(/\s+\n/g, '\n').trim();
+    avisos.push({ id: h.id, asunto: asunto, de: de.replace(/<.*>/, '').replace(/"/g, '').trim() || de, dom: ((de.match(/@([\w.-]+)/) || [])[1] || '').replace(/^(mail|email|e|notifications?|info|no-?reply|messages?)\./, ''),
+      fecha: new Date(Number(m.internalDate)).toISOString(), tipo: frlTipo_(asunto, txt), texto: txt.slice(0, 1500), n: ms.length, est: est['m:' + h.id] || '',
+      link: 'https://mail.google.com/mail/u/?authuser=ideamia.contacto@gmail.com#all/' + h.id });
+  });
+  return { ok: true, leido: new Date().toISOString(), radar: radar, avisos: avisos };
+}
+/* ---------------- PEDIDOS EXTRA DE DISEÑO: qué hay que pagar (28/11/2026, pedido de Joaquín) ----------------
+   Lee los tableros "Diseño <marca>": las listas de extras ("Pedidos extras", "Extras", "Recursos / Extras") y cualquier tarjeta
+   con la etiqueta "Extra". No cuenta los espejos (piezas de redes). Cada pedido queda en uno de tres estados según su etiqueta:
+   "Pagado" (verde), "No se paga" (negra) o, sin ninguna de las dos, pendiente de pago.
+   El project los marca desde la pestaña Extras del panel: al marcar, el servidor pone la etiqueta y deja un comentario en la tarjeta.
+   El último día hábil del mes (y el primero del mes siguiente si quedó algo) le llega a Joaquín un privado con lo que falta pagar. */
+const EX_QUIEN = { '1024067678836625438': 'Luisi', '1403078403611037696': 'Zaira' };
+const EX_ETQ = { pagado: { name: 'Pagado', color: 'green' }, no: { name: 'No se paga', color: 'black' } };
+function exTableros_() {
+  return trello_('/members/me/boards', { filter: 'open', fields: 'name,shortUrl' }).filter(b => tipoTablero_(b.name) === 'diseno');
+}
+function exDisenadora_(nombreTablero) {
+  const a = (typeof AV_MARCAS !== 'undefined' ? AV_MARCAS : {})[norm_(nombreTablero)];
+  return a ? (EX_QUIEN[a.quien] || '') : '';
+}
+// las etiquetas "Pagado" y "No se paga" en un tablero (las crea si faltan)
+function exEtiquetas_(boardId, labels) {
+  const out = {};
+  Object.keys(EX_ETQ).forEach(k => {
+    let l = (labels || []).filter(x => norm_(x.name) === norm_(EX_ETQ[k].name))[0];
+    if (!l) l = trello_('/labels', { name: EX_ETQ[k].name, color: EX_ETQ[k].color, idBoard: boardId }, 'post');
+    out[k] = l.id;
+  });
+  return out;
+}
+const exPrecio_ = n => { const m = /\$\s*([\d.,]+)/.exec(String(n || '')); return m ? Number(m[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.')) || 0 : 0; };
+// mes = 'YYYY-MM'. Entra lo que vence ese mes, lo que se movió o se creó ese mes y lo de antes que sigue sin pagar.
+function extrasMes_(mes) {
+  const hoy = hoyAR_(); mes = /^\d{4}-\d{2}$/.test(mes || '') ? mes : ymd_(hoy).slice(0, 7);
+  const enMes = iso => iso && Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM') === mes;
+  const antes = iso => iso && Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM') < mes;
+  const out = [];
+  exTableros_().forEach(b => {
+    const listas = trello_('/boards/' + b.id + '/lists', { filter: 'all', fields: 'name' }), lab = trello_('/boards/' + b.id + '/labels', { fields: 'name,color', limit: 1000 });
+    const nomL = {}; listas.forEach(l => nomL[l.id] = l.name);
+    const idExtra = lab.filter(l => norm_(l.name) === 'extra').map(l => l.id);
+    const idPag = lab.filter(l => norm_(l.name) === 'pagado').map(l => l.id), idNo = lab.filter(l => norm_(l.name) === 'no se paga').map(l => l.id);
+    const cards = trello_('/boards/' + b.id + '/cards/all', { fields: 'name,due,dateLastActivity,idList,idLabels,shortUrl,closed,dueComplete' });
+    cards.forEach(c => {
+      if (/^\s*https?:\/\//.test(c.name)) return;   // espejo de una pieza de redes (o un link suelto)
+      const ln = norm_(nomL[c.idList] || '');
+      const esExtra = /extra|pedido/.test(ln) || c.idLabels.some(i => idExtra.indexOf(i) >= 0);
+      if (!esExtra || /referencia|recursos corporativos/.test(norm_(c.name))) return;
+      // en "Recursos / Extras" conviven recursos y pedidos: ahí solo cuenta lo que tiene precio o la etiqueta Extra
+      if (/recursos/.test(ln) && !exPrecio_(c.name) && !c.idLabels.some(i => idExtra.indexOf(i) >= 0)) return;
+      const estado = c.idLabels.some(i => idPag.indexOf(i) >= 0) ? 'pagado' : c.idLabels.some(i => idNo.indexOf(i) >= 0) ? 'no' : 'pendiente';
+      const creada = new Date(parseInt(c.id.slice(0, 8), 16) * 1000).toISOString();
+      const entra = enMes(c.due) || enMes(c.dateLastActivity) || enMes(creada);   // lo del mes (vence, se movió o se pidió en el mes)
+      if (!entra) return;
+      const entregado = /^extras?$|recursos/.test(ln) || c.dueComplete;
+      out.push({ id: c.id, n: c.name, url: c.shortUrl, tablero: b.name, marca: b.name.replace(/^\S+\s*/, ''), disenadora: exDisenadora_(b.name) || 'Sin asignar',
+        precio: exPrecio_(c.name), due: c.due, lista: nomL[c.idList] || '', entregado: !!entregado, archivada: !!c.closed, estado: estado, creada: creada, anterior: !enMes(c.due) && !enMes(c.dateLastActivity) && !enMes(creada) });
+    });
+  });
+  out.sort((a, b) => a.disenadora.localeCompare(b.disenadora) || a.marca.localeCompare(b.marca) || String(a.due || '').localeCompare(String(b.due || '')));
+  return { ok: true, mes: mes, leido: new Date().toISOString(), pedidos: out };
+}
+// marcar un pedido: 'pagado' | 'no' | 'pendiente' (saca las dos etiquetas). Al pagar deja un comentario con la fecha, el monto y a quién.
+function extrasMarcar_(b) {
+  const id = String(b.cardId || ''), estado = String(b.estado || '');
+  if (!/^[0-9a-f]{24}$/.test(id) || ['pagado', 'no', 'pendiente'].indexOf(estado) < 0) return { error: 'datos', mensaje: 'Pedido o estado inválido' };
+  const c = trello_('/cards/' + id, { fields: 'name,idBoard,idLabels' }), tab = trello_('/boards/' + c.idBoard, { fields: 'name' });
+  if (tipoTablero_(tab.name) !== 'diseno') return { error: 'datos', mensaje: 'Esa tarjeta no es de un tablero de Diseño' };
+  const et = exEtiquetas_(c.idBoard, trello_('/boards/' + c.idBoard + '/labels', { fields: 'name,color', limit: 1000 }));
+  const tiene = x => (c.idLabels || []).indexOf(x) >= 0;
+  ['pagado', 'no'].forEach(k => { if (k !== estado && tiene(et[k])) trello_('/cards/' + id + '/idLabels/' + et[k], {}, 'delete'); });
+  if (estado !== 'pendiente' && !tiene(et[estado])) trello_('/cards/' + id + '/idLabels', { value: et[estado] }, 'post');
+  const monto = Number(b.monto) || exPrecio_(c.name), quien = exDisenadora_(tab.name), fecha = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy');
+  const txt = estado === 'pagado' ? '💸 Pagado el ' + fecha + (monto ? ': $' + monto.toLocaleString('es-AR') : '') + (quien ? ' a ' + quien : '') + ' (marcado desde el panel).'
+    : estado === 'no' ? '🚫 No se paga (marcado desde el panel el ' + fecha + ').' + (b.nota ? ' ' + String(b.nota).slice(0, 300) : '')
+    : '↩️ Se sacó la marca de pago (desde el panel el ' + fecha + ').';
+  trello_('/cards/' + id + '/actions/comments', { text: txt }, 'post');
+  return { ok: true, estado: estado };
+}
+// PRUEBA sin efectos: qué pedidos extra lee de noviembre y qué privado le llegaría a Joaquín el lunes 30/11 (último día hábil)
+function probarExtras() {
+  const r = extrasMes_('2026-11');
+  r.pedidos.forEach(p => console.log(p.disenadora + ' · ' + p.marca + ' · ' + p.n + ' · $' + p.precio + ' · ' + p.estado + ' · ' + p.lista + (p.anterior ? ' · anterior' : '')));
+  extrasRecordatorio_(config_(), new Date(2026, 10, 30, 10)).forEach(m => console.log('PRIVADO A JOAQUÍN:' + String.fromCharCode(10) + m.textos.join(String.fromCharCode(10) + '---' + String.fromCharCode(10))));
+}
+// una vez: la etiqueta "Pagado" y "No se paga" en todos los tableros de Diseño
+function instalarEtiquetasPago() {
+  exTableros_().forEach(b => { const e = exEtiquetas_(b.id, trello_('/boards/' + b.id + '/labels', { fields: 'name,color', limit: 1000 })); console.log(b.name + ' → ' + JSON.stringify(e)); });
+}
+// privado a Joaquín: el último día hábil del mes, y el primero del siguiente si quedó algo sin marcar
+function extrasRecordatorio_(cfg, ahora) {
+  const habil = d => d.getDay() !== 0 && d.getDay() !== 6;
+  const ultimoHabil = (() => { const d = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0); while (!habil(d)) d.setDate(d.getDate() - 1); return d.getDate(); })();
+  const primerHabil = (() => { const d = new Date(ahora.getFullYear(), ahora.getMonth(), 1); while (!habil(d)) d.setDate(d.getDate() + 1); return d.getDate(); })();
+  let mes = null, repaso = false;
+  if (ahora.getDate() === ultimoHabil) mes = ymd_(ahora).slice(0, 7);
+  else if (ahora.getDate() === primerHabil) { const d = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 15); mes = Utilities.formatDate(d, TZ, 'yyyy-MM'); repaso = true; }
+  if (!mes) return [];
+  let id = ''; try { id = idJoaquin_(cfg); } catch (e) {} if (!id) return [];
+  const r = extrasMes_(mes), pend = r.pedidos.filter(p => p.estado === 'pendiente');
+  if (repaso && !pend.length) return [];
+  const $ = n => '$' + Number(n || 0).toLocaleString('es-AR'), porQ = {};
+  r.pedidos.forEach(p => (porQ[p.disenadora] = porQ[p.disenadora] || []).push(p));
+  const L = [];
+  Object.keys(porQ).forEach(q => {
+    const P = porQ[q], pe = P.filter(p => p.estado === 'pendiente'), pa = P.filter(p => p.estado === 'pagado'), no = P.filter(p => p.estado === 'no');
+    const tot = L2 => L2.reduce((s, p) => s + p.precio, 0);
+    L.push('', '**' + q + '**: a pagar ' + $(tot(pe)) + (pa.length ? ' · ya pagado ' + $(tot(pa)) : '') + (no.length ? ' · ' + no.length + ' que no se pagan' : ''));
+    pe.forEach(p => L.push('• ⏳ ' + p.marca + ' · ' + String(p.n).slice(0, 60) + ' · ' + (p.precio ? $(p.precio) : 'sin precio') + (p.entregado ? '' : ' · todavía no entregado') + ' · ' + p.url));
+    pa.forEach(p => L.push('• ✅ ' + p.marca + ' · ' + String(p.n).slice(0, 60) + ' · pagado'));
+    no.forEach(p => L.push('• 🚫 ' + p.marca + ' · ' + String(p.n).slice(0, 60) + ' · no se paga'));
+  });
+  const total = pend.reduce((s, p) => s + p.precio, 0);
+  L.push('', 'Marcalos desde el panel (pestaña Extras): al tocar "Pagado" se pone la etiqueta y el comentario en la tarjeta solos.', 'https://ideamiacontacto-lab.github.io/panel-ideamia/?vista=project&tab=extras');
+  const enc = '💸 ' + (repaso ? 'Te quedaron pedidos extra de ' : 'Acordate de pagar los pedidos extra de ') + ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(mes.slice(5, 7)) - 1] + ': ' + $(total) + ' en ' + pend.length + ' pedido' + (pend.length === 1 ? '' : 's') + '.';
+  return [{ clave: 'project', id: id, bot: '', textos: trozos_(enc, L) }];
+}
+function freelanceMarcar_(b) {   // estado de un trabajo del Radar o de un aviso; '' lo borra
+  const est = JSON.parse(P.getProperty('FRL_EST') || '{}'), id = String(b.id || '').slice(0, 80), v = String(b.estado || '');
+  if (!id) return { error: 'datos', mensaje: 'Falta cuál' };
+  if (['', 'mandada', 'descartada', 'respondio', 'visto'].indexOf(v) < 0) return { error: 'datos', mensaje: 'Estado desconocido' };
+  if (v) est[id] = v; else delete est[id];
+  const ks = Object.keys(est); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(k => delete est[k]);   // lo más viejo se va
+  P.setProperty('FRL_EST', JSON.stringify(est)); CacheService.getScriptCache().remove('frl');
+  return { ok: true };
+}
+function probarFreelance() {   // desde el editor: cuántos mails lee y cómo quedó el primero (sirve también para autorizar el permiso de Gmail)
+  const f = freelance_();
+  Logger.log('Radar: ' + f.radar.length + ' mails, ' + f.radar.reduce((s, r) => s + r.trabajos.length, 0) + ' trabajos. Avisos de portales: ' + f.avisos.length);
+  if (f.radar[0]) Logger.log(JSON.stringify(f.radar[0]).slice(0, 1500));
+  f.avisos.slice(0, 5).forEach(a => Logger.log(a.tipo + ' · ' + a.de + ' · ' + a.asunto));
+}
+
 function agendaPrivada_() {
   const cfg = config_(), cat = catalogo_(), P0 = calPrivado_();
   const desde = new Date(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') + 'T00:00:00-03:00'), hasta = new Date(desde.getTime() + 45 * 864e5);
@@ -5274,7 +5559,7 @@ function planbVista_(quien, esProject) {
     (snap.cards || []).filter(c => c.m[0] === m.slug && c.tipo === 'scl').forEach(c => cards[c.id] = c);
     Object.keys(pm).forEach(k => usadas[pm[k].pb] = 1);
     const falta = c => { const rel = porUrl[c.url] || [], gu = rel.filter(x => x.cat === 'guion')[0], pr = rel.filter(x => x.cat === 'pieza')[0], rx = c.rx || {};
-      return { guion: gu ? (gu.gest === 'aprobado' ? 'ok' : 'fede') : rx.g ? 'ok' : 'falta', copy: rx.c ? 'ok' : 'falta', prod: pr ? pr.etapa || 'pendiente' : '', viable: vb[c.id] ? vb[c.id].v : '', motivo: vb[c.id] ? vb[c.id].motivo || '' : '' }; };
+      return { guion: gu ? (gu.gest === 'aprobado' ? 'ok' : gu.gest === 'confirmar' ? 'cliente' : 'fede') : rx.g ? 'ok' : 'falta', copy: rx.c ? 'ok' : 'falta', prod: pr ? pr.etapa || 'pendiente' : '', viable: vb[c.id] ? vb[c.id].v : '', motivo: vb[c.id] ? vb[c.id].motivo || '' : '' }; };
     const b = (snap.tableros || []).filter(x => x.tipo === 'scl' && x.marca === m.slug)[0];
     const sinFecha = (snap.cards || []).filter(c => c.m[0] === m.slug && c.tipo === 'scl' && !c.due && ['trabajo', 'hecho', 'corr', 'urgente', 'espera', 'mover'].indexOf(c.cat) >= 0 && esReel_(c))
       .sort((a, b2) => String(b2.act).localeCompare(String(a.act))).slice(0, 15).map(c => Object.assign({ id: c.id, n: c.n, url: c.url, lista: c.lista }, falta(c)));
@@ -6097,6 +6382,24 @@ function doGet(e) {
       const ca = CacheService.getScriptCache(); if (q.fresco !== '1') { const v = ca.get('agp'); if (v) return ContentService.createTextOutput(q.cb ? q.cb + '(' + v + ')' : v).setMimeType(q.cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON); }
       try { const a = agendaPrivada_(); try { ca.put('agp', JSON.stringify(a), 180); } catch (x) {} return json_(a, q.cb); } catch (e) { return json_({ error: 'calendario', mensaje: 'No se pudo leer el calendario: ' + String(e.message || e).slice(0, 200) }, q.cb); }
     }
+    if (q.action === 'identidad') { // link secreto del panel de identidad: solo project y dirección, con la clave del project
+      if (!claveOk_(q.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' }, q.cb);
+      // 8/11/2026 (Joaquín: "identidad solo quiero que me aparezca a mí y a Ivo"): solo el project (Joaquín) e Ivo
+      const yoI = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0] || {};
+      if (!(/project/i.test(yoI.rol || '') || yoI.clave === 'ivo')) return json_({ error: 'permiso', mensaje: 'Identidad es solo para Joaquín e Ivo' }, q.cb);
+      return json_({ ok: true, link: String(config_().LINK_IDENTIDAD || '').trim() }, q.cb);
+    }
+    if (q.action === 'extras') { // pedidos extra de diseño del mes y si están pagos (solo el project)
+      if (!claveOk_(q.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' }, q.cb);
+      try { return json_(extrasMes_(q.mes), q.cb); } catch (e) { return json_({ error: 'trello', mensaje: 'No se pudo leer Trello: ' + String(e.message || e).slice(0, 200) }, q.cb); }
+    }
+    if (q.action === 'freelance') { // trabajos del Radar y avisos de los portales (Gmail de ideamia.contacto): solo con la clave del project
+      if (!claveOk_(q.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' }, q.cb);
+      if (!/project/i.test(((catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0]) || {}).rol || '')) return json_({ error: 'permiso', mensaje: 'Freelance es solo para el project' }, q.cb);
+      const ca = CacheService.getScriptCache(); if (q.fresco !== '1') { const v = ca.get('frl'); if (v) return ContentService.createTextOutput(q.cb ? q.cb + '(' + v + ')' : v).setMimeType(q.cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON); }
+      try { const f = freelance_(); try { const s = JSON.stringify(f); if (s.length < 95000) ca.put('frl', s, 300); } catch (x) {} return json_(f, q.cb); }
+      catch (e) { return json_({ error: 'gmail', mensaje: /Gmail is not defined|permission|insufficient|scope/i.test(String(e.message || e)) ? 'Falta autorizar el permiso de Gmail: abrí el editor de Apps Script y corré probarFreelance.' : 'No se pudo leer el Gmail: ' + String(e.message || e).slice(0, 200) }, q.cb); }
+    }
     if (q.action === 'okr') { // objetivos por marca: solo la social media de cada marca (sus marcas) y el project (todas, con su clave)
       const yo = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0], esProj = !!yo && /project/i.test(yo.rol);
       if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
@@ -6128,6 +6431,12 @@ function doGet(e) {
       if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
       if (!yo || (!esProj && !cat.marcas.some(m => m.sm === yo.clave))) return json_({ error: 'permiso', mensaje: 'El plan es solo para las social media y el project' }, q.cb);
       return json_(planCacheado_(yo.clave, esProj, q.que || '', q.mes || ''), q.cb);   // ficha, campañas, pauta, plan B o indicadores (con cache: ver planCacheado_)
+    }
+    if (q.action === 'campanas') { // campañas con dueña (8/11/2026, Campanas.gs): la social media ve las suyas; el project, todas con su clave
+      const yo = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0], esProj = !!yo && /project/i.test(yo.rol);
+      if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
+      if (!yo) return json_({ error: 'permiso', mensaje: 'Elegí quién sos' }, q.cb);
+      try { return json_(campanasVista_(yo.clave, esProj, q.fresco === '1'), q.cb); } catch (e) { return json_({ error: 'trello', mensaje: 'No se pudieron leer las campañas: ' + String(e.message || e).slice(0, 200) }, q.cb); }
     }
     if (q.action === 'project') {
       if (!claveOk_(q.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' }, q.cb);
@@ -6172,6 +6481,13 @@ function doPost__(e) {
         const esProj = /project/i.test(yo.rol);
         if (esProj && !claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' });
         return json_(pautaAccion_(b, yo.clave, esProj));
+      }
+      case 'campanaPaso': { // campañas con dueña (Campanas.gs): marcar hecho (o deshacer) el próximo paso del kit
+        const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0];
+        if (!yo) return json_({ error: 'permiso', mensaje: 'Elegí quién sos' });
+        const esProj = /project/i.test(yo.rol);
+        if (esProj && !claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' });
+        try { return json_(campanaPaso_(b, yo.clave, esProj)); } catch (e) { return json_({ error: 'trello', mensaje: 'Trello no respondió: ' + String(e.message || e).slice(0, 200) }); }
       }
       case 'campana': { // campañas: el social media decide si la ataca; el project revisa los descartes
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0];
@@ -6285,6 +6601,12 @@ function doPost__(e) {
         try { return json_(actualizar(true)); } catch (e) { return json_({ error: 'trello', mensaje: 'No se pudo leer Trello: ' + String(e.message || e).slice(0, 200) }); }
       case 'fotoMarca': // anotar la última producción de fotografía de una marca (project, dirección o filmmaker)
         try { return json_(fotoMarca_(b, quien)); } catch (e) { return json_({ error: 'servidor', mensaje: 'No se pudo guardar: ' + String(e.message || e).slice(0, 200) }); }
+      case 'extrasMarcar': // pestaña Extras: Pagado / No se paga / deshacer → etiqueta y comentario en la tarjeta (solo el project)
+        if (!claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Esto es solo para el project' });
+        try { return json_(extrasMarcar_(b)); } catch (e) { return json_({ error: 'trello', mensaje: 'No se pudo marcar en Trello: ' + String(e.message || e).slice(0, 200) }); }
+      case 'freelanceMarcar': // pestaña Freelance: mandada / descartada / me respondieron / visto (solo con la clave del project)
+        if (!claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Esto es solo para el project' });
+        return json_(freelanceMarcar_(b));
             case 'agendarPrivada': // reunión en el calendario privado (ideamia.contacto): solo con la clave del project
         if (!claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Esto es solo para el project y dirección' });
         if (!/project|direcc|creativ/i.test(((catalogo_().equipo.filter(x => x.clave === norm_(quien))[0]) || {}).rol || '')) return json_({ error: 'permiso', mensaje: 'La agenda privada es solo para el project y dirección' });

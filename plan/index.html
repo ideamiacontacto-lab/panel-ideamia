@@ -585,7 +585,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     else if (n != null && n <= 15 && r.viable !== 'si') L.push([n <= 7 ? 'bad' : 'mid', 'Confirmá si se hace']);
     if (!r.due) L.push(['mid', 'Falta fecha']);
     if (r.prueba) L.push(['ok', '🧪 De prueba']); else if (!r.completo) L.push(['bad', r.pb ? 'Plan B a medias' : 'Falta plan B']);
-    if (r.guion === 'falta') L.push(['mid', 'Falta guion']); else if (r.guion === 'fede') L.push(['', 'Guion con Fede']);
+    if (r.guion === 'falta') L.push(['mid', 'Falta guion']); else if (r.guion === 'fede') L.push(['', 'Guion con Fede']); else if (r.guion === 'cliente') L.push(['mid', 'Guion por confirmar con el cliente']);
     if (r.copy === 'falta') L.push(['mid', 'Falta copy']);
     if (n != null && n <= 15 && !r.prod && r.viable !== 'no') L.push([n <= 7 ? 'bad' : 'mid', 'Sin pedido a producción']);
     return L.length ? L : [['ok', '✓ Todo listo']];
@@ -616,7 +616,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     };
     const este = P.reels.filter(r => r.due.slice(0, 7) !== mesSig()), sig = P.reels.filter(r => r.due.slice(0, 7) === mesSig());
     h += bloque('este', este) + bloque('sig', sig);
-    if ((P.sinFecha || []).length) h += fold('rsf:' + m.slug, 'amar', 'Reels sin fecha · ponele fecha para saber de qué mes son', P.sinFecha.length, '<div class="rows">' + P.sinFecha.map(r => '<div class="row crow"><div><b>' + esc(r.n) + '</b><div class="m">' + esc(r.lista) + '</div><div class="chips">' + [r.guion === 'falta' ? ['mid', 'Falta guion'] : r.guion === 'fede' ? ['', 'Guion con Fede'] : ['ok', 'Guion ✓'], r.copy === 'falta' ? ['mid', 'Falta copy'] : ['ok', 'Copy ✓']].map(x => '<span class="ch ' + x[0] + '">' + x[1] + '</span>').join('') + '</div></div><div class="bts"><a class="btn g" href="' + esc(r.url) + '" target="_blank" rel="noopener" style="text-decoration:none">Ponerle fecha ↗</a></div></div>').join('') + '</div>', true);
+    if ((P.sinFecha || []).length) h += fold('rsf:' + m.slug, 'amar', 'Reels sin fecha · ponele fecha para saber de qué mes son', P.sinFecha.length, '<div class="rows">' + P.sinFecha.map(r => '<div class="row crow"><div><b>' + esc(r.n) + '</b><div class="m">' + esc(r.lista) + '</div><div class="chips">' + [r.guion === 'falta' ? ['mid', 'Falta guion'] : r.guion === 'fede' ? ['', 'Guion con Fede'] : r.guion === 'cliente' ? ['mid', 'Guion por confirmar'] : ['ok', 'Guion ✓'], r.copy === 'falta' ? ['mid', 'Falta copy'] : ['ok', 'Copy ✓']].map(x => '<span class="ch ' + x[0] + '">' + x[1] + '</span>').join('') + '</div></div><div class="bts"><a class="btn g" href="' + esc(r.url) + '" target="_blank" rel="noopener" style="text-decoration:none">Ponerle fecha ↗</a></div></div>').join('') + '</div>', true);
     if (P.sueltas.length) h += fold('pbx:' + m.slug, 'amar', 'Tarjetas de "Plan B" sin vincular a un reel', P.sueltas.length, '<div class="rows">' + P.sueltas.map(c => '<div class="row crow"><div><b>' + esc(c.n) + '</b>' + (c.due ? ' <span class="m">· ' + dm(c.due) + '</span>' : '') + '<div class="m">Está en la lista Plan B pero no dice de qué reel es: vinculala.</div></div><div class="bts"><select class="selpb" data-pbsel="' + c.id + '"><option value="">¿De qué reel?</option>' + P.reels.filter(r => !r.pb).map(r => '<option value="' + r.id + '">' + esc(r.n.slice(0, 40)) + ' · ' + dm(r.due) + '</option>').join('') + '</select><button class="btn" data-pbvin="' + c.id + '">Vincular</button></div></div>').join('') + '</div>', true);
     return h;
   }
@@ -628,7 +628,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     o.innerHTML = '<div class="box"><div class="kick">Reel · ' + esc(P.nombre) + '</div><h3>' + esc(r.n) + '</h3>' +
       '<div class="lista-ok">' +
       li(!!r.due, r.due ? 'Sale el ' + diaDe(r.due) + ' ' + dm(r.due) : 'Sin fecha de salida', r.due ? enDias(n) : 'Ponele fecha en Trello') +
-      li(r.guion === 'ok' ? true : r.guion === 'fede' ? null : false, r.guion === 'ok' ? 'Tiene guion' : r.guion === 'fede' ? 'El guion está con Fede' : 'Falta el guion', r.guion === 'falta' ? 'En la descripción de la tarjeta o en el tablero de guiones' : '') +
+      li(r.guion === 'ok' ? true : r.guion === 'fede' || r.guion === 'cliente' ? null : false, r.guion === 'ok' ? 'Tiene guion' : r.guion === 'fede' ? 'El guion está con Fede' : r.guion === 'cliente' ? 'Guion terminado, falta confirmar con el cliente' : 'Falta el guion', r.guion === 'falta' ? 'En la descripción de la tarjeta o en el tablero de guiones' : '') +
       li(r.copy === 'ok', r.copy === 'ok' ? 'Tiene copy' : 'Falta el copy', r.copy === 'ok' ? '' : 'La descripción del posteo: sumala en la tarjeta con "COPY:"') +
       li(r.prod ? true : n != null && n <= 15 ? false : null, r.prod ? 'Producción pedida' + (r.prod === 'revision' ? ' (grabado, en revisión)' : '') : 'Sin pedido a producción', r.prod ? '' : 'A 15 días de salir tiene que estar planificada la grabación') +
       (r.prueba ? li(true, '🧪 Reel de prueba', 'No necesita plan B ni cuenta para la entrega de plan B') : '') +
