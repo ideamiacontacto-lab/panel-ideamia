@@ -52,6 +52,9 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 .lk{font-size:13px;margin-top:7px}.lk a{text-decoration:none;border-bottom:1px dotted}
 .doc{opacity:.55}.doc:hover{opacity:1}
 .empty{color:var(--mu);padding:30px 0;text-align:center}
+.grupo{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);font-weight:600;margin:18px 0 8px}.grupo span{text-transform:none;letter-spacing:0;font-weight:400;color:var(--dim)}
+.sug{border-style:dashed;background:transparent}
+.busca{background:var(--c1);border:1px solid var(--ln);border-left:3px solid var(--y);border-radius:var(--r);padding:12px 16px;margin-top:16px;font-size:13.5px;color:#cfcfcf}.busca b{color:var(--tx)}.busca ul{margin:6px 0 0;padding-left:18px}.busca li{margin:3px 0}
 .ayuda{font-size:12.5px;color:var(--dim);margin-top:16px}.ayuda a{color:var(--mu)}
 .gate{max-width:380px;margin:40px auto;display:flex;flex-direction:column;gap:12px}
 .gate input{background:var(--c1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}
@@ -68,6 +71,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 @media (max-width:700px){h1{font-size:36px}.meses{grid-template-columns:repeat(6,minmax(0,1fr))}.meses button:nth-child(7){border-left:0}.meses button:nth-child(n+7){border-top:1px solid var(--ln)}.two{grid-template-columns:1fr}.fila{flex-wrap:wrap}.fila>.btn{margin-left:68px}}
 </style>
 <script src="../config.js?v=76"></script>
+<script src="sugerencias.js?v=1"></script>
 <script src="../ideamia-nav.js?v=11" defer></script>
 </head>
 <body>
@@ -145,6 +149,10 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     const prox = bs.length ? '<div class="prox"><h3>🧠 Próximos brainstormings</h3><ul>' + bs.map(x => '<li><b>' + dm(x.brainFecha) + '</b><div>' + esc(x.nombre) + ' <span>· para el ' + dm(x.fecha) + '</span></div></li>').join('') + '</ul></div>' : '';
     const meses = [...Array(12)].map((_, i) => (mesHoy + i) % 12);
     const LP = P.filter(x => mesDe(x) === S.mes), LD = docs.filter(x => x.mes === S.mes && !enPlan(x)).sort((a, b) => a.dia - b.dia);
+    // ideas de fechas que no están ni en el documento ni en el plan (sugerencias.js, por rubro de la marca)
+    const ocupado = (mm, d) => docs.some(y => y.mes === mm && y.dia === d && y.nivel <= 4) || P.some(y => mesDe(y) === mm && diaDe(y) === d);
+    const SUG = window.calSugerencias ? window.calSugerencias(S.marca, nom(S.marca), H, ocupado) : [], LS = SUG.filter(x => x.mes === S.mes);
+    const filaS = x => '<div class="fila sug"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill">Idea · N' + x.nivel + '</span></div><div class="txt">' + esc(x.que) + '</div></div><button class="btn sm" data-sug="' + SUG.indexOf(x) + '">Planificar</button></div>';
     const filaP = x => {
       const est = x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill">Sin mandar</span>';
       return '<div class="fila"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + NIV[x.nivel][1] + '">N' + x.nivel + ' · ' + NIV[x.nivel][0] + '</span>' +
@@ -154,18 +162,27 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
         '</div><button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button></div>';
     };
     const filaD = x => '<div class="fila doc"><div class="d">' + dd(x.dia) + '/' + dd(S.mes + 1) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span></div>' +
-      (x.accion ? '<div class="txt">' + esc(x.accion) + '</div>' : '') + '</div>' + (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn sm" data-doc="' + x.mes + '|' + x.dia + '">Sumar al plan</button>' : '') + '</div>';
+      (x.accion ? '<div class="txt">' + esc(x.accion) + '</div>' : '') + '</div>' + (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn sm" data-doc="' + x.mes + '|' + x.dia + '">Planificar</button>' : '') + '</div>';
     app.innerHTML = '<div class="top"><div><div class="kick">Ideamia · social media</div><h1>Calen<b>dario</b></h1></div><div class="yo">' + esc((D.yo || {}).nombre || S.persona) + '<button data-salir>cambiar</button></div></div>' +
       '<p class="sub">El plan del año de cada marca: qué van a hacer, cómo, el nivel y si lleva brainstorming. Lo que guardás acá aparece solo en Trello.</p>' +
       marcasH + barra + prox +
       '<div class="meses">' + meses.map(mm => { const c = cuenta(o, mm); return '<button class="' + (mm === S.mes ? 'on' : '') + (c ? '' : ' vacio') + '" data-mes="' + mm + '"><span>' + MES[mm].slice(0, 3) + '</span><b>' + (c || '·') + '</b></button>'; }).join('') + '</div>' +
       '<div class="mtit"><b>' + MES[S.mes] + '</b>' + (S.mes === mesHoy ? '<small>este mes</small>' : S.mes === (mesHoy + 1) % 12 ? '<small>el mes que viene</small>' : '') + '</div>' +
-      (LP.length || LD.length ? LP.map(filaP).join('') + LD.map(filaD).join('') : '<div class="empty">Sin fechas en ' + MES[S.mes].toLowerCase() + ' para ' + esc(nom(S.marca)) + '. Tocá "＋ Agregar fecha".</div>') +
-      '<p class="ayuda">Al guardar, la fecha va a <b>Efemérides</b> del SCL de la marca y, si lleva brainstorming, a la lista <b>Brainstormings</b> (por defecto un mes y medio antes). Lo que está en gris sale del documento del calendario anual y todavía no pasó al plan. Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.' +
+      (LP.length ? '<div class="grupo">Planificadas <span>· ya están en Trello o por mandar</span></div>' + LP.map(filaP).join('') : '') +
+      (LD.length ? '<div class="grupo">Del documento, sin planificar <span>· tocá Planificar para completarlas y mandarlas a Trello</span></div>' + LD.map(filaD).join('') : '') +
+      (LS.length ? '<div class="grupo">Otras fechas que podrían sumar <span>· no están en el documento; si alguna sirve para la marca, planificala</span></div>' + LS.map(filaS).join('') : '') +
+      (LP.length || LD.length || LS.length ? '' : '<div class="empty">Sin fechas en ' + MES[S.mes].toLowerCase() + ' para ' + esc(nom(S.marca)) + '. Tocá "＋ Agregar fecha".</div>') +
+      '<div class="busca"><b>🔎 Busquen fechas nuevas.</b> Las de esta lista son un punto de partida, no todo lo que hay. Cada mes vale la pena mirar:<ul>' +
+      '<li>Fechas propias de la marca: aniversario, apertura de un local, lanzamiento de un producto, cumpleaños del equipo o de clientes fieles.</li>' +
+      '<li>Lo que pasa en la ciudad: fiestas y eventos de Paraná y Santa Fe, partidos, recitales, ferias, vacaciones de invierno.</li>' +
+      '<li>Días del rubro y de los productos que venden (Día de la Hamburguesa, del Chocolate, del Martillero…): busquen "día de" + producto.</li>' +
+      '<li>Lo que hace la competencia y las cuentas que siguen: si una fecha les funcionó a otros, anótenla para el año que viene.</li></ul></div>' +
+      '<p class="ayuda">Al guardar, la fecha va a <b>Efemérides</b> del SCL de la marca y, si lleva brainstorming, a la lista <b>Brainstormings</b> (por defecto un mes y medio antes). Lo que está en gris sale del documento del calendario anual y todavía no pasó al plan; lo punteado son ideas de fechas que no están en el documento. Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.' +
       (o.url ? ' <a href="' + esc(o.url) + '" target="_blank" rel="noopener">Abrir el documento ↗</a>' : '') + '</p>';
     app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.marca = b.dataset.m; pintar(); });
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = +b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(b.dataset.ed));
+    app.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { const x = SUG[+b.dataset.sug]; editar('', { fecha: x.fecha, nombre: x.nombre, nivel: x.nivel, que: x.que, brain: x.nivel === 1, brainFecha: x.nivel === 1 ? brainDef(x.fecha) : '' }); });
     app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => {
       const [mes, dia] = b.dataset.doc.split('|').map(Number), it = docs.find(y => y.mes === mes && y.dia === dia) || {};
       let an = H.getFullYear(); if (new Date(an, mes, dia, 23) < H) an++; const f = an + '-' + dd(mes + 1) + '-' + dd(dia);

@@ -1931,7 +1931,7 @@
         '</div><button class="btn ghost sm" data-cp-ed="' + esc(x.id) + '">Editar</button></div>';
     };
     const filaD = x => '<div class="fl-r an-r cp-doc"><b class="an-d">' + dd(x.dia) + '/' + dd(mesSel + 1) + '</b><div class="fl-t"><b class="an-n">' + esc(x.nombre) + '</b><div class="fl-m"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span>' + (x.accion ? '<span>' + esc(x.accion) + '</span>' : '') + '</div></div>' +
-      (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn ghost sm" data-cp-doc="' + x.mes + '|' + x.dia + '|' + esc(x.nombre) + '">Sumar al plan</button>' : '') + '</div>';
+      (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn ghost sm" data-cp-doc="' + x.mes + '|' + x.dia + '|' + esc(x.nombre) + '">Planificar</button>' : '') + '</div>';
     return tabs + '<div class="gpanel an-panel">' + barra + '<div class="an-meses">' + meses.map(mm => { const c = cuenta(o, mm);
         return '<button class="' + (mm === mesSel ? 'on' : '') + (c ? '' : ' vacio') + '" data-anmes="' + mm + '"><span>' + MES[mm].slice(0, 3) + '</span><b>' + (c || '·') + '</b></button>'; }).join('') + '</div>' +
       '<div class="an-tit"><b>' + MES[mesSel] + '</b>' + (mesSel === mesHoy ? '<small>este mes</small>' : mesSel === (mesHoy + 1) % 12 ? '<small>el mes que viene</small>' : '') + '</div>' +
