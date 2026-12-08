@@ -2255,3 +2255,14 @@ div.pz-b1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cmp-tira span{flex:1;font-size:13.5px;color:var(--muted)}
 .cmp-tira i{font-style:normal;color:var(--bad);font-size:20px}
 @media (max-width:700px){.cmp-h h2{font-size:22px}.cmp-top>span{white-space:normal}.cmp-tira{flex-wrap:wrap}}
+/* plan del calendario anual (8/12/2026) */
+.cp-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:4px}
+.cp-res{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.cp-r{align-items:flex-start}
+.cp-r>.btn,.cp-doc>.btn{flex:none;align-self:center}
+.btn.sm{padding:6px 12px;font-size:12.5px;min-height:0}
+.cp-t{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.45}
+.cp-t b{color:var(--ink,inherit);font-weight:600}
+.cp-falta{color:var(--warn)}
+.cp-doc{opacity:.6}
+.cp-doc:hover{opacity:1}

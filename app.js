@@ -1684,7 +1684,7 @@
     equipo: ['Equipo', 'Qué está haciendo el resto con tus marcas: cuándo y con quién graba Bauti, y qué tienen Diseño y Producción por entregar (y para cuándo). Sirve para pedir algo a tiempo. Es solo para mirar.'],
     plan: ['Plan', 'Cómo se arma tu mes, en pasos: <b>1 Anual</b> (qué fechas se atacan), <b>2 Mes</b> (ficha y tópicos), <b>3 Entregas</b>, <b>4 Reels</b> (y su plan B), <b>Ads</b> y <b>Cumplimiento</b>. Arriba, <b>Para hacer</b> junta lo pendiente de todas tus marcas con un botón <b>Ir</b>. "Cómo se arma un mes" lo explica animado.'],
     okr: ['Objetivos', 'Los OKR de cada marca: cuánto llevás de cada objetivo en el período y cuánto falta. Tocá un objetivo para ver el detalle; si pide un número, lo cargás ahí.'],
-    anual: ['Anual', 'El calendario anual de cada marca. Elegí la marca arriba y el mes en los botones: ves las fechas de ese mes y qué tipo de campaña son. Sale del documento "Calendario anual" de Recursos Corporativos del SCL.'],
+    anual: ['Anual', 'El plan del año de cada marca. Elegí la marca y el mes. Con "＋ Agregar fecha" cargás qué van a hacer, cómo, el nivel y si lleva brainstorming: al guardar aparece sola en Efemérides del SCL y, si lleva brainstorming, en la lista Brainstormings. En gris quedan las fechas del documento que todavía no pasaron al plan.'],
     discord: ['Discord', 'Las menciones que te hicieron en los canales de tus marcas. Marcalas como leídas acá para no perderte ninguna.'],
     mas: ['Más', 'Todo lo demás, ordenado por secciones. <b>Para tener en cuenta</b> abre fechas que se vienen, sugerencias y accesos (Reportes, Trello, Notion). En <b>Vos</b> cambiás tu apodo, foto y color.'],
     agenda: ['Agenda', 'Los próximos 14 días: entregas, reuniones y fechas del calendario de tus marcas, día por día.'],
@@ -1900,22 +1900,82 @@
     const NIV = { 0: ['Reunión de equipo', ''], 1: ['Campaña mayor', 'bad'], 2: ['Campaña especial', 'warn'], 3: ['Publicación o historias', 'ok'], 4: ['Mención', ''], 5: ['🎂 Cumpleaños', 'y'] };
     const slugs = S.data ? S.data.marcas.map(m => m.slug).filter(s => pasa([s])) : (SD.marcas || []).map(m => m.slug);
     const mesHoy = NOW.getMonth(), dd = n => ('0' + n).slice(-2), MES = MESES.map(m => m.charAt(0).toUpperCase() + m.slice(1));
-    const primera = slugs.filter(x => A[x] && A[x].items && A[x].items.length)[0];
+    const mesDe = x => Number(String(x.fecha).slice(5, 7)) - 1, diaDe = x => Number(String(x.fecha).slice(8, 10));
+    const primera = slugs.filter(x => A[x] && ((A[x].items || []).length || (A[x].plan || []).length))[0];
     // v5 (22/10/2026): una pestaña por marca y, adentro, los 12 meses como botones: se ve un mes por vez (antes, todo abierto en cascada)
+    // v6 (8/12/2026): arriba de lo que dice el documento va el PLAN de la marca (fecha, nivel, qué, cómo y si lleva brainstorming),
+    // que se carga acá y se replica solo en Trello (Efemérides y Brainstormings del SCL)
     if (!slugs.length) return '<div class="empty">No tenés marcas asignadas.</div>';
     let sel = LS.get('anmarca', ''); if (slugs.indexOf(sel) < 0) sel = primera || slugs[0];
-    const o = A[sel], n = o && o.items ? o.items.length : 0;
+    S.anSel = sel;   // la marca que se está viendo (la usan el formulario y los botones del plan)
+    const o = A[sel] || { items: [], plan: [] }, docs = o.items || [], P = o.plan || [];
+    // del documento, las que todavía no están en el plan (misma fecha y nombre parecido)
+    const enPlan = x => P.some(y => mesDe(y) === x.mes && diaDe(y) === x.dia);
     const mesSel = S.anMes != null ? S.anMes : mesHoy;
-    const tabs = '<div class="gtabs an-tabs" role="tablist">' + slugs.map((s, i) => { const x = A[s], c = x && x.items ? x.items.length : 0, cm = c ? x.items.filter(y => y.mes === mesHoy).length : 0;
-      return '<button role="tab" aria-selected="' + (s === sel) + '" class="gtab' + (s === sel ? ' on' : '') + '" data-anm="' + esc(s) + '"><i class="gtab-n"><span class="an-dot" style="background:' + color(s) + '"></span>' + (cm ? cm + ' este mes' : c ? '' : 'sin cargar') + '</i><span class="gtab-t">' + esc((marca(s) || {}).nombre || s) + '</span><b>' + c + '</b></button>'; }).join('') + '</div>';
-    if (!n) return tabs + '<div class="gpanel"><div class="empty">Esta marca todavía no tiene calendario anual leído' + (o && o.nota ? ' (' + esc(o.nota) + ')' : '') + '. Tiene que haber una tarjeta "Calendario anual" en Recursos Corporativos del tablero SCL, con el link al documento de Google.</div></div>';
+    const cuenta = (x, mm) => (x.plan || []).filter(y => mesDe(y) === mm).length + (x.items || []).filter(y => y.mes === mm && !(x.plan || []).some(z => mesDe(z) === y.mes && diaDe(z) === y.dia)).length;
+    const tabs = '<div class="gtabs an-tabs" role="tablist">' + slugs.map(s => { const x = A[s] || {}, c = (x.items || []).length + (x.plan || []).length, cm = c ? cuenta(x, mesHoy) : 0;
+      return '<button role="tab" aria-selected="' + (s === sel) + '" class="gtab' + (s === sel ? ' on' : '') + '" data-anm="' + esc(s) + '"><i class="gtab-n"><span class="an-dot" style="background:' + color(s) + '"></span>' + (cm ? cm + ' este mes' : c ? '' : 'sin cargar') + '</i><span class="gtab-t">' + esc((marca(s) || {}).nombre || s) + '</span><b>' + (x.plan || []).length + '</b></button>'; }).join('') + '</div>';
+    const pend = P.filter(x => !x.trello && !x.borrador).length, borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
+    const barra = '<div class="cp-barra"><button class="btn y" data-cp-ed="">＋ Agregar fecha</button>' +
+      (docSin ? '<button class="btn ghost" data-cp-imp>Traer ' + docSin + ' del documento</button>' : '') +
+      (pend ? '<button class="btn ghost" data-cp-tr>Mandar ' + pend + ' a Trello</button>' : '') +
+      '<span class="cp-res">' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
     const meses = [...Array(12)].map((_, i) => (mesHoy + i) % 12);
-    const L = o.items.filter(x => x.mes === mesSel).sort((a, b) => a.dia - b.dia);
-    return tabs + '<div class="gpanel an-panel"><div class="an-meses">' + meses.map(mm => { const c = o.items.filter(x => x.mes === mm).length;
+    const LP = P.filter(x => mesDe(x) === mesSel), LD = docs.filter(x => x.mes === mesSel && !enPlan(x)).sort((a, b) => a.dia - b.dia);
+    const filaP = x => {
+      const est = x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill">Sin mandar</span>';
+      return '<div class="fl-r an-r cp-r"><b class="an-d">' + calDM(x.fecha) + '</b><div class="fl-t"><b class="an-n">' + esc(x.nombre) + '</b>' +
+        '<div class="fl-m"><span class="pill ' + NIV[x.nivel][1] + '">N' + x.nivel + ' · ' + NIV[x.nivel][0] + '</span>' + (x.brain ? '<span class="pill y">🧠 Brainstorming ' + calDM(x.brainFecha) + '</span>' : '<span class="pill">Sin brainstorming</span>') + est + '</div>' +
+        (x.que ? '<div class="cp-t"><b>Qué:</b> ' + esc(x.que) + '</div>' : '') + (x.como ? '<div class="cp-t"><b>Cómo:</b> ' + esc(x.como) + '</div>' : (x.borrador ? '' : '<div class="cp-t cp-falta">Falta el cómo</div>')) +
+        ((x.efemUrl || x.brainUrl) ? '<div class="cp-t">' + (x.efemUrl ? '<a class="lnk" href="' + esc(x.efemUrl) + '" target="_blank" rel="noopener">Efemérides ↗</a>' : '') + (x.brainUrl ? ' · <a class="lnk" href="' + esc(x.brainUrl) + '" target="_blank" rel="noopener">Brainstorming ↗</a>' : '') + '</div>' : '') +
+        '</div><button class="btn ghost sm" data-cp-ed="' + esc(x.id) + '">Editar</button></div>';
+    };
+    const filaD = x => '<div class="fl-r an-r cp-doc"><b class="an-d">' + dd(x.dia) + '/' + dd(mesSel + 1) + '</b><div class="fl-t"><b class="an-n">' + esc(x.nombre) + '</b><div class="fl-m"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span>' + (x.accion ? '<span>' + esc(x.accion) + '</span>' : '') + '</div></div>' +
+      (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn ghost sm" data-cp-doc="' + x.mes + '|' + x.dia + '|' + esc(x.nombre) + '">Sumar al plan</button>' : '') + '</div>';
+    return tabs + '<div class="gpanel an-panel">' + barra + '<div class="an-meses">' + meses.map(mm => { const c = cuenta(o, mm);
         return '<button class="' + (mm === mesSel ? 'on' : '') + (c ? '' : ' vacio') + '" data-anmes="' + mm + '"><span>' + MES[mm].slice(0, 3) + '</span><b>' + (c || '·') + '</b></button>'; }).join('') + '</div>' +
       '<div class="an-tit"><b>' + MES[mesSel] + '</b>' + (mesSel === mesHoy ? '<small>este mes</small>' : mesSel === (mesHoy + 1) % 12 ? '<small>el mes que viene</small>' : '') + '</div>' +
-      (L.length ? '<div class="fl-list">' + L.map(x => '<div class="fl-r an-r"><b class="an-d">' + dd(x.dia) + '/' + dd(mesSel + 1) + '</b><div class="fl-t"><b class="an-n">' + esc(x.nombre) + '</b><div class="fl-m"><span class="pill ' + NIV[x.nivel][1] + '">' + NIV[x.nivel][0] + '</span>' + (x.accion ? '<span>' + esc(x.accion) + '</span>' : '') + '</div></div></div>').join('') + '</div>' : '<div class="empty">Sin fechas en ' + MES[mesSel].toLowerCase() + '.</div>') +
-      '<p class="ayuda">' + (o.metas && o.metas.length ? '<b>Metas del semestre:</b> ' + o.metas.map(esc).join(' · ') + '<br>' : '') + (o.url ? '<a class="lnk" href="' + esc(o.url) + '" target="_blank" rel="noopener">Abrir el calendario anual ↗</a>' : '') + (o.okr ? ' · <a class="lnk" href="' + esc(o.okr) + '" target="_blank" rel="noopener">Abrir los OKR ↗</a>' : '') + ' · Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.</p></div>';
+      (LP.length || LD.length ? '<div class="fl-list">' + LP.map(filaP).join('') + LD.map(filaD).join('') + '</div>' : '<div class="empty">Sin fechas en ' + MES[mesSel].toLowerCase() + '. Tocá "＋ Agregar fecha".</div>') +
+      '<p class="ayuda">Lo que guardás en el plan se carga solo en Trello: la fecha en <b>Efemérides</b> del SCL y, si lleva brainstorming, una tarjeta en <b>Brainstormings</b> (por defecto un mes y medio antes). ' + (o.url ? '<a class="lnk" href="' + esc(o.url) + '" target="_blank" rel="noopener">Abrir el documento ↗</a>' : '') + (o.okr ? ' · <a class="lnk" href="' + esc(o.okr) + '" target="_blank" rel="noopener">Abrir los OKR ↗</a>' : '') + (o.metas && o.metas.length ? '<br><b>Metas del semestre:</b> ' + o.metas.map(esc).join(' · ') : '') + ' · Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.</p></div>';
+  }
+  const calDM = f => f ? String(f).slice(8, 10) + '/' + String(f).slice(5, 7) : '';
+  function calBrainDef(f) { const p = String(f).split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2], 12); d.setDate(d.getDate() - 45); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  /* Plan del calendario anual: cargar o editar una fecha (va a Trello al guardar). base = datos para una nueva (desde el documento). */
+  function editarCalPlan(id, base) {
+    const SD = S.data || S.proj || {}, sel = S.anSel, A = ((SD.anual = SD.anual || { marcas: {} }).marcas = SD.anual.marcas || {});
+    const slug = sel; if (!slug) return;
+    const o = A[slug] = A[slug] || { items: [], plan: [] }, x = (o.plan || []).find(y => y.id === id) || Object.assign({ nivel: 3, brain: false }, base || {});
+    const nomM = (marca(slug) || {}).nombre || slug;
+    const m = modal('<h3>' + (x.id ? 'Editar fecha' : 'Agregar fecha') + ' · ' + esc(nomM) + '</h3>' +
+      '<div class="two"><label class="field"><span>Fecha</span><input id="cpF" type="date" value="' + esc(x.fecha || '') + '"></label>' +
+      '<label class="field"><span>Nivel</span><select id="cpN">' + [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (Number(x.nivel) === n ? ' selected' : '') + '>N' + n + ' · ' + ['', 'Campaña mayor', 'Campaña especial', 'Publicación o historias', 'Mención eventual'][n] + '</option>').join('') + '</select></label></div>' +
+      '<label class="field"><span>Fecha o acción</span><input id="cpT" placeholder="Ej.: Día del Amigo" value="' + esc(x.nombre || '') + '"></label>' +
+      '<label class="field"><span>Qué vamos a hacer</span><textarea id="cpQ" rows="3" placeholder="Ej.: sorteo de 2 combos con una cuenta gastronómica de la ciudad">' + esc(x.que || '') + '</textarea></label>' +
+      '<label class="field"><span>Cómo lo vamos a hacer</span><textarea id="cpC" rows="3" placeholder="Ej.: reel con la colaboración, historias con sticker de sorteo, pauta de $X 5 días antes">' + esc(x.como || '') + '</textarea></label>' +
+      '<div class="two"><label class="field"><span>¿Lleva brainstorming?</span><select id="cpB"><option value="no"' + (x.brain ? '' : ' selected') + '>No</option><option value="si"' + (x.brain ? ' selected' : '') + '>Sí</option></select></label>' +
+      '<label class="field" id="cpBFw"' + (x.brain ? '' : ' style="display:none"') + '><span>Fecha del brainstorming</span><input id="cpBF" type="date" value="' + esc(x.brainFecha || (x.fecha ? calBrainDef(x.fecha) : '')) + '"></label></div>' +
+      '<p class="sub" style="color:var(--muted);margin:4px 0 0">Al guardar se carga en Trello: Efemérides del SCL' + ' y, si lleva brainstorming, la lista Brainstormings.</p><div class="err"></div>' +
+      '<div class="acts">' + (x.id ? '<button class="btn ghost" data-borrar style="margin-right:auto;color:var(--bad)">Borrar</button>' : '') + '<button class="btn ghost" data-x>Cancelar</button><button class="btn y" data-ok>' + (x.id && x.trello ? 'Guardar' : 'Guardar y mandar a Trello') + '</button></div>', async mm => {
+      const v = s => $(s, mm).value, brain = v('#cpB') === 'si';
+      const r = await post({ action: 'calPlan', op: 'guardar', marca: slug, item: { id: x.id || '', fecha: v('#cpF'), nivel: v('#cpN'), nombre: v('#cpT'), que: v('#cpQ'), como: v('#cpC'), brain: brain, brainFecha: brain ? v('#cpBF') : '' } });
+      if (!DEMO) o.plan = r.plan || o.plan; render(); toast((r.avisos && r.avisos[0]) || '✓ Guardada y cargada en Trello');
+    });
+    // si cambia la fecha y el brainstorming no se tocó a mano, se recalcula (un mes y medio antes)
+    let bfTocada = !!x.brainFecha;
+    $('#cpBF', m).oninput = () => { bfTocada = true; };
+    $('#cpF', m).oninput = () => { if (!bfTocada && $('#cpF', m).value) $('#cpBF', m).value = calBrainDef($('#cpF', m).value); };
+    $('#cpB', m).onchange = () => { const si = $('#cpB', m).value === 'si'; $('#cpBFw', m).style.display = si ? '' : 'none'; if (si && !$('#cpBF', m).value && $('#cpF', m).value) $('#cpBF', m).value = calBrainDef($('#cpF', m).value); };
+    const bb = $('[data-borrar]', m);
+    if (bb) bb.onclick = async () => {
+      if (!confirm('¿Borrar "' + x.nombre + '" del plan?' + (x.efemPropia || x.brainCard ? ' Las tarjetas que creó el panel en Trello se archivan (se recuperan desde Archivados).' : ''))) return;
+      try { const r = await post({ action: 'calPlan', op: 'borrar', marca: slug, id: x.id }); if (!DEMO) o.plan = r.plan || o.plan; m.remove(); render(); toast('Borrada del plan'); } catch (e) { $('.err', m).textContent = e.message; }
+    };
+  }
+  async function calPlanOp(op, txt) {
+    const SD = S.data || S.proj || {}, slug = S.anSel; if (!slug) return;
+    toast(txt + '…');
+    try { const r = await post({ action: 'calPlan', op: op, marca: slug }); const A = ((SD.anual = SD.anual || { marcas: {} }).marcas = SD.anual.marcas || {}); A[slug] = A[slug] || { items: [] }; if (!DEMO) A[slug].plan = r.plan || A[slug].plan; render(); toast((r.avisos || []).join(' ') || '✓ Listo'); }
+    catch (e) { toast('No se pudo: ' + esc(e.message)); }
   }
 
   /* ---------------- vista MARCAS ---------------- */
@@ -2165,7 +2225,7 @@
       else { m.no = false; m.hist = (m.hist || []).filter(h => h.f !== cuerpo.fecha).concat([{ f: cuerpo.fecha, por: 'Vos', nota: cuerpo.nota }]); }
       m.hist = (m.hist || []).sort((a, b) => b.f.localeCompare(a.f)); m.ultima = m.hist.length ? m.hist[0].f : ''; m.por = m.hist.length ? m.hist[0].por : ''; m.nota = m.hist.length ? m.hist[0].nota : '';
     } else {
-      const r = await post(Object.assign({ action: 'fotoMarca', marca: m.slug, persona: S.data ? S.data.yo.clave : 'project' }, cuerpo));
+      const r = await post(Object.assign({ action: 'fotoMarca', marca: m.slug }, cuerpo));
       if (r.error) throw new Error(r.mensaje || r.error);
       if (r.fotos) { if (S.data) S.data.fotos = r.fotos; else if (S.proj) S.proj.fotos = r.fotos; }
     }
@@ -2556,7 +2616,7 @@
     if (tab === 'pmas') { const f = (go, ico, t, l) => '<button class="ml-r" ' + go + '><span class="ic">' + ico + '</span><span class="ml-t"><b>' + t + '</b><small>' + l + '</small></span><i class="ml-go">›</i></button>';
       return pagina(tit('Más'), '<div class="mas-l"><div class="ml-s"><div class="ml-g">' + f('data-projtab="agenda"', I.cal, 'Agenda', 'calendario de ideamia.contacto') + f('data-projtab="extras"', I.inbox, 'Extras', 'pedidos extra a pagar') + f('data-projtab="freelance"', I.msg, 'Freelance', frlPend() ? frlPend() + ' para atender' : 'trabajos del Radar y clientes') + f('data-projtab="fotos"', I.cam, 'Fotos', fotosPend() ? fotosPend() + ' para atender' : 'al día') +f('data-projtab="anual"', I.cal, 'Anual', 'calendario de cada marca') + f('data-projtab="registro"', I.inbox, 'Registro', 'lo último del equipo') + f('data-tourbtn', I.star, 'Cómo se usa', 'recorrido de 1 minuto') + f('data-perfil', I.users, 'Mi perfil', 'apodo, foto y fondo') + '</div></div></div>'); }
     if (tab === 'campanas') return pagina(tit('Campañas', 'El semáforo de todas las marcas: el próximo paso de cada campaña y quién lo tiene.'), vCampanas());
-    if (tab === 'anual') return pagina(tit('Anual', 'Fechas del calendario anual de cada marca, mes por mes.'), vAnual());
+    if (tab === 'anual') return pagina(tit('Anual', 'El plan del año de cada marca: qué, cómo y si lleva brainstorming. Se carga solo en Trello.'), vAnual());
     if (tab === 'fotos') return pagina(tit('Fotos', 'Última producción de cada marca y cuándo toca la próxima.'), vFotos());
     if (tab === 'agenda') return pagina(tit('Agenda'), vAgendaPriv());
     if (tab === 'extras') return pagina(tit('Extras', 'Pedidos extra de diseño del mes: qué falta pagar a cada diseñadora.'), vExtras());
@@ -2942,6 +3002,12 @@
     root.querySelectorAll('[data-mio-ir]').forEach(x => x.onclick = () => { LS.set('miosel', x.dataset.mioIr); render(); const g = $('.gpanel'); if (g) g.classList.add('entra'); });
     root.querySelectorAll('[data-anm]').forEach(x => x.onclick = () => { LS.set('anmarca', x.dataset.anm); render(); const g = $('.gpanel'); if (g) g.classList.add('entra'); });
     root.querySelectorAll('[data-anmes]').forEach(x => x.onclick = () => { S.anMes = +x.dataset.anmes; render(); });
+    root.querySelectorAll('[data-cp-ed]').forEach(x => x.onclick = () => editarCalPlan(x.dataset.cpEd));
+    root.querySelectorAll('[data-cp-doc]').forEach(x => x.onclick = () => { const [mes, dia, ...nom] = x.dataset.cpDoc.split('|'), A = ((S.data || S.proj || {}).anual || {}).marcas || {}, it = ((A[S.anSel] || {}).items || []).find(y => y.mes === +mes && y.dia === +dia) || {};
+      const hoy = NOW; let an = hoy.getFullYear(); if (new Date(an, +mes, +dia, 23) < hoy) an++; const f = an + '-' + ('0' + (+mes + 1)).slice(-2) + '-' + ('0' + dia).slice(-2);
+      editarCalPlan('', { fecha: f, nombre: nom.join('|'), nivel: it.nivel || 3, que: it.accion || '', brain: it.nivel === 1, brainFecha: it.nivel === 1 ? calBrainDef(f) : '' }); });
+    root.querySelectorAll('[data-cp-imp]').forEach(x => x.onclick = () => calPlanOp('importar', 'Trayendo las fechas del documento'));
+    root.querySelectorAll('[data-cp-tr]').forEach(x => x.onclick = () => calPlanOp('trello', 'Mandando a Trello'));
     root.querySelectorAll('[data-mio-listo]').forEach(x => x.onclick = e => { e.stopPropagation(); x.classList.add('va'); setTimeout(() => mioListo(x.dataset.mioListo), 260); });
     root.querySelectorAll('[data-mio-card]').forEach(x => { const abrir = e => { if (e.target.closest('a,button')) return; mioFicha(x.dataset.mioCard); }; x.onclick = abrir; x.onkeydown = e => { if (e.key === 'Enter') abrir(e); }; });
     root.querySelectorAll('[data-eqsel]').forEach(x => x.onclick = () => { S.eqSel = x.dataset.eqsel; render(); const g = $('.gpanel'); if (g) g.classList.add('entra'); });

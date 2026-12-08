@@ -3496,8 +3496,9 @@ function anualSalida_(datos, misMarcas, hoy, snap) {
   const out = {};
   misMarcas.forEach(m => {
     const o = ((datos || {}).marcas || {})[m.slug] || {}, cu = cumplesMarca_(snap, m.slug);
-    if (!o.items && !cu.items.length) return;
-    out[m.slug] = { items: (o.items || []).concat(cu.items), nota: o.nota || '', url: (o.cal && o.cal.url) || '', okr: (o.okr && o.okr.url) || '', cumples: cu.url, metas: o.txtOkr ? okrParse_(o.txtOkr, hoy.getMonth()) : [] };
+    const plan = calPlanMarca_(m.slug);   // plan de acción cargado en el panel (8/12/2026)
+    if (!o.items && !cu.items.length && !plan.length) return;
+    out[m.slug] = { items: (o.items || []).concat(cu.items), plan: plan, nota: o.nota || '', url: (o.cal && o.cal.url) || '', okr: (o.okr && o.okr.url) || '', cumples: cu.url, metas: o.txtOkr ? okrParse_(o.txtOkr, hoy.getMonth()) : [] };
   });
   return { leido: (datos || {}).leido || null, marcas: out };
 }
@@ -3512,6 +3513,132 @@ function cumplesMarca_(snap, slug) {
     items.push({ mes: mes, dia: dia, fecha: m[1] + '/' + m[2], nombre: 'Cumpleaños de ' + m[3].trim().replace(/^./, x => x.toUpperCase()), accion: '', nivel: 5 });
   });
   return { items: items, url: L.length ? L[0].url : '' };
+}
+/* ---------------- PLAN DEL CALENDARIO ANUAL (8/12/2026, pedido de Joaquín) ----------------
+   En la pestaña Anual, la social media de cada marca (o el project) carga las fechas del año con su acción puntual: nivel,
+   qué se hace, cómo se hace y si lleva brainstorming (sí o no, fecha por fecha, no por nivel).
+   Al guardar se replica en el SCL de la marca:
+   - una tarjeta en la lista de Efemérides que vence el día de la fecha (si ya había una ese día, se usa esa y no se duplica);
+   - si lleva brainstorming, otra tarjeta en la lista "Brainstormings" (se crea sola en el tablero) que vence 45 días antes
+     (un mes y medio, como dice la leyenda de los calendarios), corrida al día hábil anterior. La fecha se puede cambiar.
+   Si se saca el brainstorming o se borra la fecha, las tarjetas que creó el panel se archivan (se recuperan desde Archivados).
+   Guardado en panel-ideamia-calplan.json: { marcas: { slug: { items: [...] } } }. */
+const CALPLAN_BRAIN_DIAS = 45;
+const CALPLAN_NIV = { 1: 'Campaña mayor', 2: 'Campaña especial', 3: 'Publicación o historias', 4: 'Mención eventual' };
+function calPlanLeer_() { const g = leerJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return g; }
+function calPlanMarca_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))); } catch (e) { return []; } }
+function calFechaD_(ymd) { const p = String(ymd).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); }
+function calBrainFecha_(fecha) { const d = calFechaD_(fecha); d.setDate(d.getDate() - CALPLAN_BRAIN_DIAS); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd_(d); }
+const calDue_ = ymd => ymd + 'T15:00:00.000Z';   // mediodía en Argentina
+const calDM_ = ymd => { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; };
+function calDesc_(x, efemUrl) {
+  const l = ['**Nivel ' + x.nivel + ' · ' + (CALPLAN_NIV[x.nivel] || '') + '**'];
+  if (x.que) l.push('', '**Qué hacemos:** ' + x.que);
+  if (x.como) l.push('', '**Cómo lo hacemos:** ' + x.como);
+  l.push('', '**Brainstorming:** ' + (x.brain ? 'sí, el ' + calDM_(x.brainFecha) : 'no'));
+  if (efemUrl) l.push('', 'Fecha en Efemérides: ' + efemUrl);
+  l.push('', '_Cargada desde el calendario anual del panel: para cambiarla, editala en el panel (si la cambiás acá, el panel la pisa)._');
+  return l.join('\n');
+}
+/* Tablero SCL de la marca y sus listas (Efemérides y Brainstormings; esta se crea si no está). */
+function calListas_(slug, cache) {
+  if (cache[slug]) return cache[slug];
+  const t = ((snapshot_().tableros || []).filter(b => b.tipo === 'scl' && b.marca === slug))[0];
+  if (!t) throw new Error('No encontré el tablero SCL de la marca');
+  const L = trello_('/boards/' + t.id + '/lists', { fields: 'name,pos', filter: 'open' }).sort((a, b) => a.pos - b.pos);
+  const efem = L.filter(l => /efemer/.test(norm_(l.name)))[0];
+  if (!efem) throw new Error('El SCL no tiene lista de Efemérides');
+  let brain = L.filter(l => /^brainstormings?$/.test(norm_(l.name).trim()))[0];
+  const crearBrain = () => {
+    if (brain) return brain;
+    // va a la derecha de "Brainstorming / Campañas" (las campañas la leen por nombre y toman la primera: tiene que seguir siendo esa)
+    const ref = L.filter(l => /brainstorm|campan/.test(norm_(l.name)))[0] || efem, i = L.indexOf(ref), sig = L[i + 1];
+    brain = trello_('/lists', { name: 'Brainstormings', idBoard: t.id, pos: sig ? (ref.pos + sig.pos) / 2 : 'bottom' }, 'post');
+    return brain;
+  };
+  cache[slug] = { tablero: t, efem: efem, brain: () => crearBrain(), efemCards: null };
+  return cache[slug];
+}
+/* Manda (o actualiza) una fecha del plan a Trello. Devuelve el item con los ids de las tarjetas. */
+function calSync_(slug, x, cache) {
+  const T = calListas_(slug, cache), nombre = String(x.nombre).slice(0, 200) + ' (N' + x.nivel + ')';
+  // tarjeta de la fecha en Efemérides
+  if (!x.efemCard) {
+    // si ya había una tarjeta ese día (±1) en Efemérides, se usa esa (no se duplica) y se le suma el plan arriba de lo que tenía
+    if (!T.efemCards) T.efemCards = trello_('/lists/' + T.efem.id + '/cards', { fields: 'name,desc,due,shortUrl' });
+    const d0 = calFechaD_(x.fecha).getTime(), ya = T.efemCards.filter(c => c.due && Math.abs(new Date(c.due).getTime() - d0) <= 1.5 * 864e5 && !(T.usadas || []).includes(c.id))[0];
+    if (ya) { x.efemCard = ya.id; x.efemUrl = ya.shortUrl; x.efemPropia = false; x.notasPrevias = String(ya.desc || '').slice(0, 4000); (T.usadas = T.usadas || []).push(ya.id); }
+  }
+  const descE = calDesc_(x) + (x.notasPrevias ? '\n\n**Lo que ya tenía la tarjeta:**\n' + x.notasPrevias : '');
+  if (x.efemCard) {
+    const q = { desc: descE, due: calDue_(x.fecha) }; if (x.efemPropia) q.name = nombre;
+    try { trello_('/cards/' + x.efemCard, q, 'put'); } catch (e) { if (!/404|not found|invalid id/i.test(e.message)) throw e; x.efemCard = ''; }
+  }
+  if (!x.efemCard) { const c = trello_('/cards', { idList: T.efem.id, name: nombre, desc: descE, due: calDue_(x.fecha), pos: 'bottom' }, 'post'); x.efemCard = c.id; x.efemUrl = c.shortUrl; x.efemPropia = true; }
+  // brainstorming
+  if (x.brain) {
+    if (!x.brainFecha) x.brainFecha = calBrainFecha_(x.fecha);
+    const nb = 'Brainstorming · ' + String(x.nombre).slice(0, 150) + ' (' + calDM_(x.fecha) + ')', db = calDesc_(x, x.efemUrl);
+    if (x.brainCard) try { trello_('/cards/' + x.brainCard, { name: nb, desc: db, due: calDue_(x.brainFecha), closed: 'false' }, 'put'); } catch (e) { if (!/404|not found|invalid id/i.test(e.message)) throw e; x.brainCard = ''; }
+    if (!x.brainCard) { const c = trello_('/cards', { idList: T.brain().id, name: nb, desc: db, due: calDue_(x.brainFecha), pos: 'bottom' }, 'post'); x.brainCard = c.id; x.brainUrl = c.shortUrl; }
+  } else if (x.brainCard) { try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {} x.brainCard = ''; x.brainUrl = ''; }
+  x.trello = true; x.sincronizado = new Date().toISOString();
+  return x;
+}
+function calLimpiar_(b) {
+  const x = b || {}, fecha = String(x.fecha || ''), nivel = Number(x.nivel);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Falta la fecha');
+  if (!String(x.nombre || '').trim()) throw new Error('Falta el nombre de la fecha');
+  if (!(nivel >= 1 && nivel <= 4)) throw new Error('Elegí el nivel');
+  const bf = /^\d{4}-\d{2}-\d{2}$/.test(String(x.brainFecha || '')) ? x.brainFecha : '';
+  if (x.brain && bf && bf >= fecha) throw new Error('El brainstorming tiene que ser antes de la fecha');
+  return { fecha: fecha, nombre: String(x.nombre).trim().slice(0, 150), nivel: nivel, que: String(x.que || '').trim().slice(0, 2000), como: String(x.como || '').trim().slice(0, 2000), brain: !!x.brain, brainFecha: x.brain ? (bf || calBrainFecha_(fecha)) : '' };
+}
+/* POST action 'calPlan': op guardar | borrar | importar | trello (manda a Trello todas las que faltan). */
+function calPlan_(b, quien) {
+  const cat = catalogo_(), m = cat.marcas.filter(x => x.slug === String(b.marca || ''))[0];
+  const yo = cat.equipo.filter(x => x.clave === norm_(quien))[0], esProj = !!(yo && /project/i.test(yo.rol) && claveOk_(b.k, true));
+  if (!m) return { error: 'datos', mensaje: 'Falta la marca' };
+  if (!esProj && !(yo && (m.sm === yo.clave || /direcci|creativ/i.test(yo.rol)))) return { error: 'permiso', mensaje: 'Esa marca no es tuya' };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const g = calPlanLeer_(), M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
+    const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); };
+    if (b.op === 'guardar') {
+      const datos = calLimpiar_(b.item), id = String((b.item || {}).id || '');
+      let x = id ? M.items.filter(y => y.id === id)[0] : null;
+      if (id && !x) return { error: 'datos', mensaje: 'Esa fecha ya no está (¿la borró alguien?). Recargá.' };
+      if (!x) { x = { id: 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), creada: new Date().toISOString(), por: quien }; M.items.push(x); }
+      Object.assign(x, datos, { editada: new Date().toISOString(), editadaPor: quien });
+      guardar();   // primero queda guardado en el panel; después va a Trello
+      try { calSync_(m.slug, x, cache); } catch (e) { x.trello = false; x.errorTrello = e.message; avisos.push('Quedó guardada en el panel pero no llegó a Trello: ' + e.message); }
+      if (x.trello) delete x.errorTrello;
+      guardar();
+      registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, '');
+    } else if (b.op === 'borrar') {
+      const x = M.items.filter(y => y.id === String(b.id || ''))[0]; if (!x) return { error: 'datos', mensaje: 'Esa fecha ya no está' };
+      if (x.brainCard) try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {}
+      if (x.efemCard && x.efemPropia) try { trello_('/cards/' + x.efemCard, { closed: 'true' }, 'put'); } catch (e) {}
+      M.items = M.items.filter(y => y !== x); guardar();
+      registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'borrada', x.fecha + ' ' + x.nombre, '');
+    } else if (b.op === 'importar') {
+      // trae las fechas del documento "Calendario anual" como borrador (sin mandar a Trello): cada una se revisa, se completa y se guarda
+      const d = (leerJson_('ANUAL_FILE_ID', 'panel-ideamia-anual.json').marcas || {})[m.slug] || {}, hoy = hoyAR_(); let n = 0;
+      (d.items || []).filter(it => it.nivel >= 1 && it.nivel <= 4 && it.dia && it.mes != null).forEach(it => {
+        let anio = hoy.getFullYear(); if (new Date(anio, it.mes, it.dia, 23).getTime() < hoy.getTime()) anio++;
+        const fecha = ymd_(new Date(anio, it.mes, it.dia, 12)), nom = norm_(it.nombre).slice(0, 20);
+        if (M.items.some(y => y.fecha === fecha && norm_(y.nombre).slice(0, 20) === nom)) return;
+        M.items.push({ id: 'cp' + Date.now().toString(36) + (n++) + Math.random().toString(36).slice(2, 4), fecha: fecha, nombre: String(it.nombre).slice(0, 150), nivel: it.nivel, que: String(it.accion || '').slice(0, 2000), como: '', brain: it.nivel === 1, brainFecha: it.nivel === 1 ? calBrainFecha_(fecha) : '', trello: false, borrador: true, creada: new Date().toISOString(), por: quien });
+      });
+      guardar(); avisos.push(n ? n + ' fechas traídas del documento. Revisalas, completá el cómo y guardalas para que lleguen a Trello.' : 'No había fechas nuevas en el documento.');
+    } else if (b.op === 'trello') {
+      // manda a Trello todas las guardadas que todavía no llegaron (las traídas del documento quedan hasta que alguien las revise)
+      let ok = 0, mal = 0;
+      M.items.filter(y => !y.trello && !y.borrador).forEach(x => { try { calSync_(m.slug, x, cache); delete x.errorTrello; ok++; } catch (e) { x.errorTrello = e.message; mal++; } });
+      guardar(); avisos.push(ok + ' mandadas a Trello' + (mal ? ', ' + mal + ' con error' : '') + '.');
+    } else return { error: 'datos', mensaje: 'Operación desconocida' };
+    return { ok: true, plan: calPlanMarca_(m.slug), avisos: avisos };
+  } finally { lock.releaseLock(); }
 }
 function restarHabiles_(d, n) { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() - 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x; }
 /* Mensaje del mes para una marca. fecha = cualquier día del mes del que se habla. Devuelve null si la marca no tiene calendario leído. */
@@ -6615,6 +6742,7 @@ function doPost__(e) {
         if (!claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Esto es solo para el project y dirección' });
         if (!/project|direcc|creativ/i.test(((catalogo_().equipo.filter(x => x.clave === norm_(quien))[0]) || {}).rol || '')) return json_({ error: 'permiso', mensaje: 'La agenda privada es solo para el project y dirección' });
         try { return json_(invitadosPrivada_(b)); } catch (e) { return json_({ error: 'calendario', mensaje: 'No se pudieron cambiar los invitados: ' + String(e.message || e).slice(0, 200) }); }
+      case 'calPlan': return json_(calPlan_(b, quien)); // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL
       case 'colab': { // colaboradores de una marca: guardar o borrar (social media de la marca o project)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0], m = catalogo_().marcas.filter(x => x.slug === String(b.marca || ''))[0];
         if (!yo || !m) return json_({ error: 'datos', mensaje: 'Falta la marca' });
