@@ -1248,7 +1248,8 @@ function tareasReportes_(clave, rol) {
     // marcas que arrancan más tarde (ej. Vice publica desde el 12/10): no se piden reportes de antes
     const desde = REP_DESDE_MARCA[m.slug] || '';
     // semanal (SM y CM): las últimas 3 semanas ya terminadas
-    const tipos = esProj ? ['sm', 'cm'] : [esCM ? 'cm' : 'sm'];
+    // 8/12/2026: marca sin social media en Reportes (sm "", ej. las que tenía Rama): solo se pide el de CM
+    const tipos = esProj ? (m.sm ? ['sm', 'cm'] : ['cm']) : [esCM ? 'cm' : 'sm'];
     tipos.forEach(tipo => {
       const dl = cfg.deadline[tipo] || { dia: 1, hora: 12 };
       let w = lunes_(new Date(ahora.getTime() - 7 * 864e5));
@@ -1261,7 +1262,7 @@ function tareasReportes_(clave, rol) {
       }
     });
     // mensual y trimestral: los carga el social media
-    if (esCM && !esProj) return;
+    if ((esCM && !esProj) || !m.sm) return;
     const mesAnt = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1), idM = ym_(mesAnt);
     if (idM >= cfg.mensualDesde && idM >= desde.slice(0, 7) && !env['mensual|' + m.slug + '|' + idM]) {
       out.push({ k: 'rep:mensual:' + m.slug + ':' + idM, tipo: 'mensual', marca: m.slug, periodo: idM, label: 'Reporte mensual · ' + MESES_ES[mesAnt.getMonth()], vence: new Date(ahora.getFullYear(), ahora.getMonth(), cfg.mesDia, cfg.hora).toISOString(), resp: m.sm });
@@ -4990,7 +4991,7 @@ function planVista_(quien, esProject, mes) {
     });
     // 4) reportes a tiempo (los que vencían en el mes)
     const rs = planRepSlug_(m, rcfg.marcas), reps = [];
-    if (rs) {
+    if (rs && (rcfg.marcas.filter(x => x.slug === rs)[0] || {}).sm) {   // sin social media en Reportes (8/12/2026): no se mide
       const dl = (rcfg.deadline || {}).sm || { dia: 1, hora: 12 };
       for (let w = lunes_(new Date(ini.getTime() - 7 * 864e5)); w <= fin; w = new Date(w.getTime() + 7 * 864e5)) {
         const vence = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7 + (dl.dia - 1), dl.hora);
