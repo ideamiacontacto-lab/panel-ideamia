@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="robots" content="noindex">
+<title>Calendario · Ideamia</title>
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap">
+<style>
+/* Calendario anual de cada marca (8/12/2026): web aparte, como Brainstormings. Lo que se guarda acá se carga solo en Trello. */
+@media (max-width:700px){input,select,textarea{font-size:16px!important}}
+html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
+:root{--bg:#0A0A0A;--c1:#141414;--c2:#1C1C1C;--c3:#242424;--ln:#262626;--tx:#F5F5F5;--mu:#8C8C8C;--dim:#5E5E5E;--y:#FFF200;--ok:#5CE38A;--warn:#FFB454;--bad:#FF6B6B;--r:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.45 Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--y)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 80px}
+.kick{color:var(--mu);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px}h1 b{color:var(--y);font-weight:400}
+.sub{color:var(--mu);margin:0 0 16px;font-size:14px;max-width:640px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.yo{font-size:12.5px;color:var(--mu)}.yo button{background:none;border:0;color:var(--mu);text-decoration:underline;padding:0 0 0 6px}
+.btn{border:1px solid var(--ln);background:var(--c2);border-radius:999px;padding:9px 16px;font-weight:600;font-size:13.5px;transition:all .15s}
+.btn:hover{border-color:#3a3a3a}.btn.y{background:var(--y);color:#0A0A0A;border-color:var(--y)}.btn.sm{padding:6px 12px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:default}
+.marcas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px 6px}.marcas::-webkit-scrollbar{display:none}
+.mc{flex:none;display:flex;align-items:center;gap:9px;border:1px solid var(--ln);background:var(--c1);border-radius:16px;padding:9px 14px;text-align:left;transition:all .18s}
+.mc:hover{border-color:#3a3a3a}.mc.on{background:var(--y);color:#0A0A0A;border-color:var(--y)}
+.mc .n{font-weight:700;font-size:14px;white-space:nowrap}.mc .s{font-size:11.5px;opacity:.7;white-space:nowrap;display:block}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}.barra .res{margin-left:auto;font-size:12.5px;color:var(--mu)}
+.prox{background:var(--c1);border:1px solid rgba(255,242,0,.28);border-radius:var(--r);padding:12px 16px;margin-bottom:14px}
+.prox h3{margin:0 0 6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--y)}
+.prox ul{margin:0;padding:0;list-style:none}.prox li{display:flex;gap:10px;padding:5px 0;font-size:14px;border-top:1px solid var(--ln)}.prox li:first-child{border-top:0}
+.prox li b{font-family:'Bebas Neue';font-size:20px;font-weight:400;color:var(--y);width:48px;flex:none;line-height:1.1}.prox li span{color:var(--mu)}
+.meses{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border:1px solid var(--ln);border-radius:14px;overflow:hidden;margin-bottom:16px}
+.meses button{background:var(--c1);border:0;border-left:1px solid var(--ln);padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.meses button:first-child{border-left:0}.meses span{font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.meses b{font:400 22px/1 'Bebas Neue'}.meses .vacio b{color:var(--dim)}.meses .on{background:var(--y)}.meses .on span,.meses .on b{color:#0A0A0A}
+.mtit{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}.mtit b{font:400 34px/1 'Bebas Neue';text-transform:uppercase}.mtit small{color:var(--mu)}
+.fila{display:flex;gap:14px;align-items:flex-start;background:var(--c1);border:1px solid var(--ln);border-radius:var(--r);padding:14px 16px;margin-bottom:8px}
+.fila .d{font:400 26px/1 'Bebas Neue';color:var(--y);width:54px;flex:none;padding-top:2px}.fila .t{flex:1;min-width:0}
+.fila .n{font-weight:600;font-size:15px}.fila>.btn{align-self:center;flex:none}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--c3);color:var(--mu)}
+.pill.bad{background:rgba(255,107,107,.14);color:var(--bad)}.pill.warn{background:rgba(255,180,84,.14);color:var(--warn)}.pill.ok{background:rgba(92,227,138,.13);color:var(--ok)}.pill.y{background:rgba(255,242,0,.13);color:var(--y)}
+.txt{font-size:13.5px;color:#cfcfcf;margin-top:7px;line-height:1.45}.txt b{color:var(--tx);font-weight:600}.falta{color:var(--warn)}
+.lk{font-size:13px;margin-top:7px}.lk a{text-decoration:none;border-bottom:1px dotted}
+.doc{opacity:.55}.doc:hover{opacity:1}
+.empty{color:var(--mu);padding:30px 0;text-align:center}
+.ayuda{font-size:12.5px;color:var(--dim);margin-top:16px}.ayuda a{color:var(--mu)}
+.gate{max-width:380px;margin:40px auto;display:flex;flex-direction:column;gap:12px}
+.gate input{background:var(--c1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}
+.ps{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid var(--ln);background:var(--c1);border-radius:999px;padding:8px 14px}.chip.on{background:var(--y);color:#0A0A0A;border-color:var(--y)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:grid;place-items:center;z-index:100;padding:16px}
+.mb{background:var(--c1);border:1px solid var(--ln);border-radius:20px;padding:20px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
+.mb h3{margin:0 0 12px;font-size:18px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;font-size:12.5px;color:var(--mu)}
+.field input,.field select,.field textarea{background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;color:var(--tx);font-size:14px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.err{color:var(--bad);font-size:13px;min-height:1em}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tx);color:#0A0A0A;font-weight:600;border-radius:999px;padding:10px 18px;z-index:200;font-size:14px;max-width:92vw}
+@media (max-width:700px){h1{font-size:36px}.meses{grid-template-columns:repeat(6,minmax(0,1fr))}.meses button:nth-child(7){border-left:0}.meses button:nth-child(n+7){border-top:1px solid var(--ln)}.two{grid-template-columns:1fr}.fila{flex-wrap:wrap}.fila>.btn{margin-left:68px}}
+</style>
+<script src="../config.js?v=76"></script>
+<script src="../ideamia-nav.js?v=10" defer></script>
+</head>
+<body>
+<div class="wrap" id="app"><div class="empty">Cargando el calendario…</div></div>
+<script>
+(function () {
+  const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
+  const lsGet = k => { try { const v = localStorage.getItem(k); return v == null ? '' : v; } catch (e) { return ''; } };
+  const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+  const jget = k => { const v = lsGet(k); try { return v ? JSON.parse(v) : ''; } catch (e) { return v; } };
+  const qs = new URLSearchParams(location.search);
+  const S = { persona: qs.get('p') || jget('pi:persona') || lsGet('ideamia:persona') || '', key: jget('pi:key') || lsGet('ideamia:clave') || '', pkey: jget('pi:pkey') || '',
+    data: null, marca: qs.get('marca') || lsGet('cal:marca'), mes: null, equipo: null };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const NIV = { 0: ['Reunión de equipo', ''], 1: ['Campaña mayor', 'bad'], 2: ['Campaña especial', 'warn'], 3: ['Publicación o historias', 'ok'], 4: ['Mención', ''], 5: ['🎂 Cumpleaños', 'y'] };
+  const NIVF = ['', 'Campaña mayor', 'Campaña especial', 'Publicación o historias', 'Mención eventual'];
+  const PALETA = ['#FFF200', '#5CE38A', '#7AA2FF', '#FF8AD8', '#FFB454', '#6EE7F0', '#C79BFF', '#FF6B6B', '#B8E05A', '#F5F5F5'];
+  const dd = n => ('0' + n).slice(-2), dm = f => f ? String(f).slice(8, 10) + '/' + String(f).slice(5, 7) : '';
+  const mesDe = x => Number(String(x.fecha).slice(5, 7)) - 1, diaDe = x => Number(String(x.fecha).slice(8, 10));
+  const toast = t => { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
+  const clave = () => S.persona === 'project' ? (S.pkey || S.key) : S.key;
+  const hoy = () => { const h = S.data && S.data.hoy ? S.data.hoy.split('-').map(Number) : null; return h ? new Date(h[0], h[1] - 1, h[2], 12) : new Date(); };
+  const ymd = d => d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate());
+  // brainstorming por defecto: un mes y medio antes (45 días), corrido al día hábil anterior
+  const brainDef = f => { const p = String(f).split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2], 12); d.setDate(d.getDate() - 45); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd(d); };
+
+  /* ---------- entrada ---------- */
+  async function gate(msg) {
+    if (!S.equipo) { try { const r = await fetch(C.API_URL + '?action=equipo', { cache: 'no-store' }).then(r => r.json()); S.equipo = (r.equipo || []).filter(p => /^sm|social|project|direcc|creativ/i.test(p.rol)); } catch (e) { S.equipo = []; } }
+    const ok = S.equipo.some(p => p.clave === S.persona);
+    app.innerHTML = '<div class="gate"><div class="kick">Ideamia</div><h1>Calen<b>dario</b></h1>' + (msg ? '<p class="sub">' + esc(msg) + '</p>' : '') +
+      '<p class="sub" style="margin:0">¿Quién sos?</p><div class="ps">' + S.equipo.map(p => '<button class="chip' + (S.persona === p.clave ? ' on' : '') + '" data-p="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' +
+      (ok ? '<input id="k" type="password" placeholder="' + (S.persona === 'project' ? 'Clave del project' : 'Clave del equipo') + '" autocomplete="current-password"><button class="btn y" id="ent">Entrar</button>' : '') + '</div>';
+    app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { S.persona = b.dataset.p; gate(msg); });
+    const k = app.querySelector('#k'); if (!k) return; k.focus();
+    const ent = () => { const v = k.value.trim(); if (!v) return toast('Poné la clave'); if (S.persona === 'project') S.pkey = v; else { S.key = v; lsSet('ideamia:clave', v); } lsSet('ideamia:persona', S.persona); cargar(); };
+    app.querySelector('#ent').onclick = ent; k.onkeydown = e => { if (e.key === 'Enter') ent(); };
+  }
+  async function cargar() {
+    if (!S.persona || !clave()) return gate('');
+    if (!S.data) { const c = jget('cal:cache:' + S.persona); if (c && c.marcas) { S.data = c; pintar(); } }
+    try {
+      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'calendario', k: clave(), p: S.persona }), { cache: 'no-store' }).then(r => r.json());
+      if (r.error) { S.data = null; return gate(r.mensaje || r.error); }
+      S.data = r; lsSet('cal:cache:' + S.persona, JSON.stringify(r)); pintar();
+    } catch (e) { if (!S.data) app.innerHTML = '<div class="empty">No se pudo cargar: ' + esc(e.message) + '. Probá de nuevo en un rato.</div>'; }
+  }
+  async function enviar(body) {
+    const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'calPlan', k: clave(), persona: S.persona, marca: S.marca }, body)) }).then(r => r.json());
+    if (r.error) throw new Error(r.mensaje || r.error);
+    const o = S.data.anual.marcas[S.marca] = S.data.anual.marcas[S.marca] || { items: [] };
+    o.plan = r.plan || o.plan; lsSet('cal:cache:' + S.persona, JSON.stringify(S.data));
+    return r;
+  }
+
+  /* ---------- vista ---------- */
+  function pintar() {
+    const D = S.data, A = (D.anual || {}).marcas || {}, slugs = D.marcas.map(m => m.slug);
+    if (slugs.indexOf(S.marca) < 0) S.marca = slugs.filter(s => A[s] && ((A[s].plan || []).length || (A[s].items || []).length))[0] || slugs[0];
+    lsSet('cal:marca', S.marca);
+    const H = hoy(), mesHoy = H.getMonth(); if (S.mes == null) S.mes = mesHoy;
+    const o = A[S.marca] || { items: [], plan: [] }, P = o.plan || [], docs = o.items || [];
+    const enPlan = x => P.some(y => mesDe(y) === x.mes && diaDe(y) === x.dia);
+    const cuenta = (x, mm) => (x.plan || []).filter(y => mesDe(y) === mm).length + (x.items || []).filter(y => y.mes === mm && !(x.plan || []).some(z => mesDe(z) === y.mes && diaDe(z) === y.dia)).length;
+    const nom = s => (D.marcas.find(m => m.slug === s) || {}).nombre || s;
+    const marcasH = '<div class="marcas">' + D.marcas.map((m, i) => { const x = A[m.slug] || {}, np = (x.plan || []).length;
+      return '<button class="mc' + (m.slug === S.marca ? ' on' : '') + '" data-m="' + esc(m.slug) + '"><span class="dot" style="background:' + PALETA[i % PALETA.length] + '"></span><span><span class="n">' + esc(m.nombre) + '</span><span class="s">' + (np ? np + ' en el plan' : 'plan sin cargar') + '</span></span></button>'; }).join('') + '</div>';
+    const pend = P.filter(x => !x.trello && !x.borrador).length, borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
+    const barra = '<div class="barra"><button class="btn y" data-ed="">＋ Agregar fecha</button>' + (docSin ? '<button class="btn" data-imp>Traer ' + docSin + ' del documento</button>' : '') +
+      (pend ? '<button class="btn" data-tr>Mandar ' + pend + ' a Trello</button>' : '') + '<span class="res">' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
+    // próximos brainstormings de la marca (lo que se viene en los próximos 60 días)
+    const hy = ymd(H), lim = ymd(new Date(H.getTime() + 60 * 864e5));
+    const bs = P.filter(x => x.brain && x.brainFecha >= hy && x.brainFecha <= lim).sort((a, b) => a.brainFecha.localeCompare(b.brainFecha));
+    const prox = bs.length ? '<div class="prox"><h3>🧠 Próximos brainstormings</h3><ul>' + bs.map(x => '<li><b>' + dm(x.brainFecha) + '</b><div>' + esc(x.nombre) + ' <span>· para el ' + dm(x.fecha) + '</span></div></li>').join('') + '</ul></div>' : '';
+    const meses = [...Array(12)].map((_, i) => (mesHoy + i) % 12);
+    const LP = P.filter(x => mesDe(x) === S.mes), LD = docs.filter(x => x.mes === S.mes && !enPlan(x)).sort((a, b) => a.dia - b.dia);
+    const filaP = x => {
+      const est = x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill">Sin mandar</span>';
+      return '<div class="fila"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + NIV[x.nivel][1] + '">N' + x.nivel + ' · ' + NIV[x.nivel][0] + '</span>' +
+        (x.brain ? '<span class="pill y">🧠 Brainstorming ' + dm(x.brainFecha) + '</span>' : '<span class="pill">Sin brainstorming</span>') + est + '</div>' +
+        (x.que ? '<div class="txt"><b>Qué:</b> ' + esc(x.que) + '</div>' : '') + (x.como ? '<div class="txt"><b>Cómo:</b> ' + esc(x.como) + '</div>' : (x.borrador ? '' : '<div class="txt falta">Falta el cómo</div>')) +
+        ((x.efemUrl || x.brainUrl) ? '<div class="lk">' + (x.efemUrl ? '<a href="' + esc(x.efemUrl) + '" target="_blank" rel="noopener">Efemérides ↗</a>' : '') + (x.brainUrl ? ' · <a href="' + esc(x.brainUrl) + '" target="_blank" rel="noopener">Brainstorming ↗</a>' : '') + '</div>' : '') +
+        '</div><button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button></div>';
+    };
+    const filaD = x => '<div class="fila doc"><div class="d">' + dd(x.dia) + '/' + dd(S.mes + 1) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span></div>' +
+      (x.accion ? '<div class="txt">' + esc(x.accion) + '</div>' : '') + '</div>' + (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn sm" data-doc="' + x.mes + '|' + x.dia + '">Sumar al plan</button>' : '') + '</div>';
+    app.innerHTML = '<div class="top"><div><div class="kick">Ideamia · social media</div><h1>Calen<b>dario</b></h1></div><div class="yo">' + esc((D.yo || {}).nombre || S.persona) + '<button data-salir>cambiar</button></div></div>' +
+      '<p class="sub">El plan del año de cada marca: qué van a hacer, cómo, el nivel y si lleva brainstorming. Lo que guardás acá aparece solo en Trello.</p>' +
+      marcasH + barra + prox +
+      '<div class="meses">' + meses.map(mm => { const c = cuenta(o, mm); return '<button class="' + (mm === S.mes ? 'on' : '') + (c ? '' : ' vacio') + '" data-mes="' + mm + '"><span>' + MES[mm].slice(0, 3) + '</span><b>' + (c || '·') + '</b></button>'; }).join('') + '</div>' +
+      '<div class="mtit"><b>' + MES[S.mes] + '</b>' + (S.mes === mesHoy ? '<small>este mes</small>' : S.mes === (mesHoy + 1) % 12 ? '<small>el mes que viene</small>' : '') + '</div>' +
+      (LP.length || LD.length ? LP.map(filaP).join('') + LD.map(filaD).join('') : '<div class="empty">Sin fechas en ' + MES[S.mes].toLowerCase() + ' para ' + esc(nom(S.marca)) + '. Tocá "＋ Agregar fecha".</div>') +
+      '<p class="ayuda">Al guardar, la fecha va a <b>Efemérides</b> del SCL de la marca y, si lleva brainstorming, a la lista <b>Brainstormings</b> (por defecto un mes y medio antes). Lo que está en gris sale del documento del calendario anual y todavía no pasó al plan. Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.' +
+      (o.url ? ' <a href="' + esc(o.url) + '" target="_blank" rel="noopener">Abrir el documento ↗</a>' : '') + '</p>';
+    app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.marca = b.dataset.m; pintar(); });
+    app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = +b.dataset.mes; pintar(); });
+    app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(b.dataset.ed));
+    app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => {
+      const [mes, dia] = b.dataset.doc.split('|').map(Number), it = docs.find(y => y.mes === mes && y.dia === dia) || {};
+      let an = H.getFullYear(); if (new Date(an, mes, dia, 23) < H) an++; const f = an + '-' + dd(mes + 1) + '-' + dd(dia);
+      editar('', { fecha: f, nombre: it.nombre, nivel: it.nivel || 3, que: it.accion || '', brain: it.nivel === 1, brainFecha: it.nivel === 1 ? brainDef(f) : '' });
+    });
+    const op = (sel, opn, txt) => { const b = app.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; toast(txt + '…'); try { const r = await enviar({ op: opn }); pintar(); toast((r.avisos || []).join(' ') || '✓ Listo'); } catch (e) { b.disabled = false; toast('No se pudo: ' + e.message); } }; };
+    op('[data-imp]', 'importar', 'Trayendo las fechas del documento'); op('[data-tr]', 'trello', 'Mandando a Trello');
+    app.querySelector('[data-salir]').onclick = () => { S.persona = ''; S.data = null; gate(''); };
+  }
+
+  /* ---------- cargar o editar una fecha ---------- */
+  function editar(id, base) {
+    const o = S.data.anual.marcas[S.marca] || {}, x = (o.plan || []).find(y => y.id === id) || Object.assign({ nivel: 3, brain: false }, base || {});
+    const nomM = (S.data.marcas.find(m => m.slug === S.marca) || {}).nombre || S.marca;
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="mb"><h3>' + (x.id ? 'Editar fecha' : 'Agregar fecha') + ' · ' + esc(nomM) + '</h3>' +
+      '<div class="two"><label class="field"><span>Fecha</span><input id="cF" type="date" value="' + esc(x.fecha || '') + '"></label>' +
+      '<label class="field"><span>Nivel</span><select id="cN">' + [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (Number(x.nivel) === n ? ' selected' : '') + '>N' + n + ' · ' + NIVF[n] + '</option>').join('') + '</select></label></div>' +
+      '<label class="field"><span>Fecha o acción</span><input id="cT" placeholder="Ej.: Día del Amigo" value="' + esc(x.nombre || '') + '"></label>' +
+      '<label class="field"><span>Qué vamos a hacer</span><textarea id="cQ" rows="3" placeholder="Ej.: sorteo de 2 combos con una cuenta gastronómica de la ciudad">' + esc(x.que || '') + '</textarea></label>' +
+      '<label class="field"><span>Cómo lo vamos a hacer</span><textarea id="cC" rows="3" placeholder="Ej.: reel con la colaboración, historias con sticker de sorteo, pauta 5 días antes">' + esc(x.como || '') + '</textarea></label>' +
+      '<div class="two"><label class="field"><span>¿Lleva brainstorming?</span><select id="cB"><option value="no"' + (x.brain ? '' : ' selected') + '>No</option><option value="si"' + (x.brain ? ' selected' : '') + '>Sí</option></select></label>' +
+      '<label class="field" id="cBw"' + (x.brain ? '' : ' style="display:none"') + '><span>Fecha del brainstorming</span><input id="cBF" type="date" value="' + esc(x.brainFecha || (x.fecha ? brainDef(x.fecha) : '')) + '"></label></div>' +
+      '<p class="sub" style="margin:2px 0 0;font-size:12.5px">Al guardar se carga en Trello: Efemérides del SCL y, si lleva brainstorming, la lista Brainstormings.</p><div class="err"></div>' +
+      '<div class="acts">' + (x.id ? '<button class="btn" data-borrar style="margin-right:auto;color:var(--bad)">Borrar</button>' : '') + '<button class="btn" data-x>Cancelar</button><button class="btn y" data-ok>' + (x.id && x.trello ? 'Guardar' : 'Guardar y mandar a Trello') + '</button></div></div>';
+    document.body.appendChild(m);
+    const $ = s => m.querySelector(s), cerrar = () => m.remove();
+    m.onclick = e => { if (e.target === m) cerrar(); }; $('[data-x]').onclick = cerrar;
+    let bfTocada = !!x.brainFecha;
+    $('#cBF').oninput = () => { bfTocada = true; };
+    $('#cF').oninput = () => { if (!bfTocada && $('#cF').value) $('#cBF').value = brainDef($('#cF').value); };
+    $('#cB').onchange = () => { const si = $('#cB').value === 'si'; $('#cBw').style.display = si ? '' : 'none'; if (si && !$('#cBF').value && $('#cF').value) $('#cBF').value = brainDef($('#cF').value); };
+    $('[data-ok]').onclick = async () => {
+      const b = $('[data-ok]'), brain = $('#cB').value === 'si'; b.disabled = true; b.textContent = 'Guardando…'; $('.err').textContent = '';
+      try {
+        const r = await enviar({ op: 'guardar', item: { id: x.id || '', fecha: $('#cF').value, nivel: $('#cN').value, nombre: $('#cT').value, que: $('#cQ').value, como: $('#cC').value, brain: brain, brainFecha: brain ? $('#cBF').value : '' } });
+        cerrar(); const f = $('#cF').value; if (f) S.mes = Number(f.slice(5, 7)) - 1; pintar(); toast((r.avisos && r.avisos[0]) || '✓ Guardada y cargada en Trello');
+      } catch (e) { $('.err').textContent = e.message; b.disabled = false; b.textContent = 'Reintentar'; }
+    };
+    const bb = $('[data-borrar]');
+    if (bb) bb.onclick = async () => {
+      if (!confirm('¿Borrar "' + x.nombre + '" del plan?' + (x.efemPropia || x.brainCard ? ' Las tarjetas que creó el calendario en Trello se archivan (se recuperan desde Archivados).' : ''))) return;
+      bb.disabled = true;
+      try { await enviar({ op: 'borrar', id: x.id }); cerrar(); pintar(); toast('Borrada del plan'); } catch (e) { bb.disabled = false; $('.err').textContent = e.message; }
+    };
+    $('#cT').focus();
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(x => x.remove()); });
+  cargar();
+})();
+</script>
+</body>
+</html>

@@ -1364,7 +1364,7 @@ function vistaProject_() {
 /* El anual de la vista Project leía dos archivos grandes de Drive en cada apertura (24/10/2026): ahora queda guardado
    y se arma de nuevo cuando cambia algo del plan (PLAN_VER) o cuando lo calienta el trigger. */
 function anualProject_(marcas, hoy, forzar) {
-  const k = 'projAnual:' + ymd_(hoy) + ':' + (P.getProperty('PLAN_VER') || '') + ':' + (P.getProperty('PLAN_VER_project') || '');
+  const k = 'projAnual:' + ymd_(hoy) + ':' + (P.getProperty('PLAN_VER') || '') + ':' + (P.getProperty('PLAN_VER_project') || '') + ':' + (P.getProperty('CALPLAN_VER') || '');
   if (!forzar) { const h = cacheGet_(k); if (h) return h; }
   const a = anualSalida_(leerJson_('ANUAL_FILE_ID', 'panel-ideamia-anual.json'), marcas, hoy, leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json'));
   try { cachePut_(k, a); } catch (e) {}
@@ -3604,7 +3604,7 @@ function calPlan_(b, quien) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const g = calPlanLeer_(), M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
-    const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); };
+    const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); P.setProperty('CALPLAN_VER', String(Date.now())); };
     if (b.op === 'guardar') {
       const datos = calLimpiar_(b.item), id = String((b.item || {}).id || '');
       let x = id ? M.items.filter(y => y.id === id)[0] : null;
@@ -6527,6 +6527,15 @@ function doGet(e) {
       const ca = CacheService.getScriptCache(); if (q.fresco !== '1') { const v = ca.get('frl'); if (v) return ContentService.createTextOutput(q.cb ? q.cb + '(' + v + ')' : v).setMimeType(q.cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON); }
       try { const f = freelance_(); try { const s = JSON.stringify(f); if (s.length < 95000) ca.put('frl', s, 300); } catch (x) {} return json_(f, q.cb); }
       catch (e) { return json_({ error: 'gmail', mensaje: /Gmail is not defined|permission|insufficient|scope/i.test(String(e.message || e)) ? 'Falta autorizar el permiso de Gmail: abrí el editor de Apps Script y corré probarFreelance.' : 'No se pudo leer el Gmail: ' + String(e.message || e).slice(0, 200) }, q.cb); }
+    }
+    if (q.action === 'calendario') { // web "Calendario" (8/12/2026): el plan anual de cada marca, aparte del panel (como Brainstormings)
+      const cat = catalogo_(), yo = cat.equipo.filter(x => x.clave === norm_(q.p || ''))[0], esProj = !!yo && /project/i.test(yo.rol);
+      if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
+      const todas = esProj || (yo && /direcc|creativ/i.test(yo.rol)), mias = cat.marcas.filter(m => todas || (yo && m.sm === yo.clave));
+      if (!yo || !mias.length) return json_({ error: 'permiso', mensaje: 'El calendario es para las social media, Dirección y el project' }, q.cb);
+      const hoy = hoyAR_(), marcas = mias.map(m => ({ slug: m.slug, nombre: m.nombre }));
+      const anual = anualSalida_(leerJson_('ANUAL_FILE_ID', 'panel-ideamia-anual.json'), marcas, hoy, leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json'));
+      return json_({ ok: true, hoy: ymd_(hoy), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, marcas: marcas, anual: anual }, q.cb);
     }
     if (q.action === 'okr') { // objetivos por marca: solo la social media de cada marca (sus marcas) y el project (todas, con su clave)
       const yo = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0], esProj = !!yo && /project/i.test(yo.rol);
