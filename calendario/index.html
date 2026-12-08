@@ -147,7 +147,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       falta = (x.items || []).filter(y => y.nivel >= 1 && y.nivel <= 4 && !pl.some(z => mesDe(z) === y.mes && diaDe(z) === y.dia)).length + bo, tot = ok + falta;
       return { ok, bo, falta, pct: tot ? Math.round(ok / tot * 100) : 0 }; };
     const marcasH = '<div class="paso">1 · Elegí la marca</div><div class="marcas">' + D.marcas.map((m, i) => { const v = avance(A[m.slug] || {});
-      const txt = !v.ok && !v.bo ? (v.falta ? 'Sin empezar · ' + v.falta + ' fechas por planificar' : 'Sin fechas todavía') : v.ok + ' planificadas' + (v.falta ? ' · faltan ' + v.falta : ' · completo ✓');
+      const txt = !v.ok && !v.bo ? (v.falta ? 'Sin empezar · ' + v.falta + ' fechas por planificar' : 'Sin fechas todavía') : !v.ok ? v.bo + ' importadas, sin revisar' : v.ok + (v.ok === 1 ? ' planificada' : ' planificadas') + (v.falta ? ' · faltan ' + v.falta : ' · completo ✓');
       return '<button class="mc' + (m.slug === S.marca ? ' on' : '') + '" data-m="' + esc(m.slug) + '"><span class="h"><span class="dot" style="background:' + PALETA[i % PALETA.length] + '"></span><span class="n">' + esc(m.nombre) + '</span></span><span class="s">' + txt + '</span><span class="bar"><i style="width:' + v.pct + '%"></i></span></button>'; }).join('') + '</div>' +
       '<div class="paso">2 · Planificá mes por mes</div><div class="sel"><b>' + esc(nom(S.marca)) + '</b><span>' + (() => { const v = avance(o); return v.ok + ' planificadas' + (v.bo ? ', ' + v.bo + ' por revisar' : '') + (v.falta ? ', ' + v.falta + ' por planificar' : ''); })() + '</span></div>';
     const pend = P.filter(x => !x.trello && !x.borrador).length, borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
@@ -213,7 +213,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     m.innerHTML = '<div class="mb"><h3>Almanaque de ' + esc(nombre) + '</h3><p class="sub" style="margin:0 0 12px">Una hoja por mes con el calendario y las acciones, para mostrarle al cliente. Se abre lista para imprimir: elegí <b>Guardar como PDF</b>.</p>' +
       '<label class="field" style="flex-direction:row;align-items:center;gap:8px;color:var(--tx)"><input type="checkbox" id="pC" checked> Incluir el "cómo lo hacemos"</label>' +
       '<label class="field" style="flex-direction:row;align-items:center;gap:8px;color:var(--tx)"><input type="checkbox" id="pD"> Incluir fechas del documento que todavía no están planificadas</label>' +
-      '<p class="sub" style="font-size:12.5px;margin:4px 0 0">' + pl.length + ' fechas planificadas. Los borradores sin revisar no entran.' + (pl.some(x => /a definir/i.test(x.como || '')) ? ' Ojo: hay fechas con el cómo "a definir"; revisalas antes de mandarlo.' : '') + '</p>' +
+      '<p class="sub" style="font-size:12.5px;margin:4px 0 0">' + pl.length + (pl.length === 1 ? ' fecha planificada.' : ' fechas planificadas.') + ' Los borradores sin revisar no entran.' + (pl.some(x => /a definir/i.test(x.como || '')) ? ' Ojo: hay fechas con el cómo "a definir"; revisalas antes de mandarlo.' : '') + '</p>' +
       '<div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" data-ok>Armar el PDF</button></div></div>';
     document.body.appendChild(m);
     m.onclick = e => { if (e.target === m) m.remove(); }; m.querySelector('[data-x]').onclick = () => m.remove();
@@ -251,7 +251,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       '@media print{body{background:#fff}.pg{margin:0}.no{display:none}}' +
       'header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:4mm;margin-bottom:6mm}header small{font-size:9pt;letter-spacing:.14em;text-transform:uppercase;color:#777}' +
       'h2{font:400 44pt/0.9 "Bebas Neue";margin:1mm 0 0}h2 i{font-style:normal;color:#bbb}.ley{display:flex;gap:4mm;font-size:8.5pt;color:#555}.ley span{display:flex;align-items:center;gap:1.5mm}.ley i{width:3mm;height:3mm;border-radius:50%;display:inline-block}' +
-      '.cuerpo{flex:1;display:grid;grid-template-columns:1.25fr 1fr;gap:9mm;min-height:0}.cal{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;gap:1.2mm;align-content:stretch}' +
+      '.cuerpo{flex:1;display:grid;grid-template-columns:1.25fr 1fr;gap:9mm;min-height:0}.cal{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:auto;grid-auto-rows:1fr;gap:1.2mm;align-content:stretch}' +
       '.dn{font-size:8pt;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#888;text-align:center;padding-bottom:1mm;align-self:end}' +
       '.c{border:1px solid #e6e6e6;border-radius:2mm;padding:1.2mm 1.5mm;font-size:7.5pt;overflow:hidden;min-height:0}.c.v{border:0}.c b{display:block;font-weight:600;font-size:9pt;color:#444}' +
       '.c.e{background:color-mix(in srgb,var(--c) 14%,#fff);border-color:var(--c)}.c.e b{color:var(--c)}.c span{display:block;line-height:1.15;font-weight:600;color:#222}' +
