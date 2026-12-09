@@ -219,6 +219,37 @@ function actualizarProgramado() {
   actualizar();
   if (h >= 6 && h < 22) try { autoEnsayoSolo_(); } catch (e) { console.warn('autoEnsayoSolo_: ' + e.message); }   // ensayo de publicación automática (SFB)
   if (h >= 8 && h < 21) try { planCalentar_(t0); } catch (e) { console.warn('planCalentar_: ' + e.message); }
+  if (h >= 9 && h < 21) try { avisarReportesVencidos_(); } catch (e) { console.warn('avisarReportesVencidos_: ' + e.message); }
+}
+
+/* Aviso a Joaquín de reportes no cargados a tiempo (9/12/2026, pedido de Joaquín: "enviame si no cargan el reporte a tiempo… de qué marca").
+   Corre con la actualización de cada 10 min, pero mira como mucho una vez por hora, de 9 a 21. Cada reporte vencido se avisa una sola vez
+   (REP_AVISADOS) por privado de Discord con el bot de Entregas. Solo los que vencieron en los últimos 3 días: los más viejos ya se conocen. */
+function avisarReportesVencidos_(forzar) {
+  if (!forzar && Date.now() - Number(P.getProperty('REP_AVISO_T') || 0) < 55 * 6e4) return;
+  P.setProperty('REP_AVISO_T', String(Date.now()));
+  const ahora = new Date(), lista = tareasReportes_('project', 'Project') || [];
+  let av = {}; try { av = JSON.parse(P.getProperty('REP_AVISADOS') || '{}'); } catch (e) {}
+  Object.keys(av).forEach(k => { if (Date.now() - new Date(av[k]).getTime() > 45 * 864e5) delete av[k]; });   // se limpia lo de hace más de 45 días
+  const nuevos = lista.filter(t => !av[t.k] && new Date(t.vence) < ahora && ahora - new Date(t.vence) < 3 * 864e5);
+  if (!nuevos.length) { P.setProperty('REP_AVISADOS', JSON.stringify(av)); return; }
+  const cat = catalogo_(), rcfg = reportesConfig_();
+  const nomMarca = slug => { const m = cat.marcas.filter(x => x.slug === slug || planRepSlug_(x, rcfg.marcas) === slug)[0]; return m ? m.nombre : slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); };
+  const nomPers = cl => { const p = cat.equipo.filter(x => x.clave === cl)[0]; return p ? p.nombre : (cl || 'sin responsable'); };
+  const f = d => Utilities.formatDate(new Date(d), TZ, 'dd/MM HH:mm');
+  const txt = '⏰ **Reportes que no se cargaron a tiempo**\n' + nuevos.map(t => '• **' + nomMarca(t.marca) + '** · ' + t.label + ' · le toca a ' + nomPers(t.resp) + ' · venció el ' + f(t.vence)).join('\n') +
+    '\nPanel de entregas: ' + REP_WEB + 'panel.html';
+  const id = idJoaquin_(config_());
+  if (!id) throw new Error('falta el ID de Discord de Joaquín');
+  discordPrivado_(id, txt, 'plan');
+  nuevos.forEach(t => av[t.k] = ahora.toISOString());
+  P.setProperty('REP_AVISADOS', JSON.stringify(av));
+  console.log('Aviso de reportes vencidos: ' + nuevos.map(t => t.k).join(', '));
+}
+/* Para probar desde el editor: muestra qué avisaría ahora, sin mandar nada. */
+function probarAvisoReportes() {
+  const ahora = new Date();
+  (tareasReportes_('project', 'Project') || []).filter(t => new Date(t.vence) < ahora).forEach(t => console.log(t.k + ' · ' + t.label + ' · resp ' + t.resp + ' · venció ' + t.vence));
 }
 /* ---------------- PLAN · respuestas guardadas (pedido de Joaquín, 20/10/2026: la página Plan tardaba 6 a 16 s por consulta) ----------------
    Cada respuesta de la página Plan se guarda 10 min en el CacheService. La clave lleva PLAN_VER, que cambia cada vez que alguien guarda
