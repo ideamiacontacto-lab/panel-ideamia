@@ -134,7 +134,7 @@ a.pill:hover{filter:brightness(1.25)}
     const ver = P && D.personas.some(p => p.clave === S.ver) ? S.ver : '';
     const L = D.items.filter(x => !ver || x.quien === ver);
     const enMes = x => x.mesPago === S.mes, monto = A => A.reduce((s, x) => s + (Number(x.monto) || 0), 0);
-    const hacer = L.filter(x => x.estado === 'hacer').map(x => Object.assign(x, { ent: entregaDe(x.salida) })).sort((a, b) => (a.ent || '9').localeCompare(b.ent || '9'));
+    const hacer = L.filter(x => x.estado === 'hacer').map(x => Object.assign(x, { ent: x.entrega || entregaDe(x.salida) })).sort((a, b) => (a.ent || '9').localeCompare(b.ent || '9'));
     const prod = L.filter(x => x.estado === 'producido').sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
     const cob = L.filter(x => x.estado === 'cobrar' && (enMes(x) || x.mesPago < S.mes && S.mes === hoy.slice(0, 7))).sort((a, b) => (a.mesPago + a.producido).localeCompare(b.mesPago + b.producido));
     const pag = L.filter(x => x.estado === 'pagado' && enMes(x)).sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
@@ -156,7 +156,7 @@ a.pill:hover{filter:brightness(1.25)}
         x.guion ? '<a class="pill b" href="' + esc(x.guion) + '" target="_blank" rel="noopener">📝 Guion</a>' : '',
         x.trello ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
       const m = tipo === 'hacer' ? '' : x.monto ? '<div class="m">' + plata(x.monto) + '</div>' : '<div class="m v">sin monto</div>';
-      const acc = tipo === 'hacer' ? '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
+      const acc = tipo === 'hacer' ? (x.card ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button> ') + '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
         : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>' +
           (P && tipo === 'prod' ? '<button class="btn ok sm" data-apr="' + esc(x.id) + '">Aprobar</button>' : '') +
           (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
@@ -167,7 +167,7 @@ a.pill:hover{filter:brightness(1.25)}
       if (!A.length) return '<div class="empty">No hay videos pendientes en Producción.</div>';
       const G = [], add = (k, tit, sub, cls) => { let g = G.find(z => z.k === k); if (!g) G.push(g = { k, tit, sub, cls, l: [] }); return g; };
       A.forEach(x => {
-        if (!x.ent) return add('zz', 'Sin fecha de salida', 'ponerle fecha en SCL', '').l.push(x);
+        if (!x.ent) return add('zz', 'Sin fecha', 'a los de Trello ponerles fecha en SCL; a los extras, tocá Editar', '').l.push(x);
         if (x.ent < hoy) return add('00', 'Atrasados', 'ya tendrían que estar entregados', 'atr').l.push(x);
         const m = x.ent.slice(0, 7), y = Number(m.slice(0, 4));
         add(m, MES[Number(m.slice(5)) - 1] + (y !== Number(hoy.slice(0, 4)) ? ' ' + y : ''), '', '').l.push(x);
@@ -190,7 +190,7 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="cob"><span>A cobrar</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
-      '<div class="grupo">Para hacer <span>de Trello · entregar por lo menos 2 días antes de que salga</span></div>' + porMes(hacer) +
+      '<div class="grupo">Para hacer <span>de Trello y extras · entregar por lo menos 2 días antes de que salga</span><button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacer) +
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
@@ -205,6 +205,7 @@ a.pill:hover{filter:brightness(1.25)}
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
     app.querySelector('#extra').onclick = () => editar(null);
+    if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null);
     const it = id => D.items.find(x => x.id === id);
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
@@ -240,14 +241,15 @@ a.pill:hover{filter:brightness(1.25)}
     const opts = '<option value="">Elegí la marca</option>' + mios.map(m => '<option value="' + m.slug + '"' + (x.marca === m.slug ? ' selected' : '') + '>' + esc(m.nombre) + '</option>').join('') +
       (resto.length ? '<optgroup label="Otras marcas de Ideamia">' + resto.map(m => '<option value="' + m.slug + '"' + (x.marca === m.slug ? ' selected' : '') + '>' + esc(m.nombre) + '</option>').join('') + '</optgroup>' : '') +
       '<option value="__otra"' + (otra ? ' selected' : '') + '>Otra (escribila)</option>';
-    const m = modal('<h3>' + (nuevo ? 'Agregar extra u otra marca' : 'Editar') + '</h3><p class="q">' + (deTrello ? esc(x.titulo) + ' · ' + esc(nomMarca(x)) : nuevo ? 'Para lo que no está en Trello: otra marca, un pedido suelto o algo que no es video (fotos, pantalla…).' : '') + '</p>' +
+    const m = modal('<h3>' + (nuevo ? 'Agregar video extra u otra cosa' : 'Editar') + '</h3><p class="q">' + (deTrello ? esc(x.titulo) + ' · ' + esc(nomMarca(x)) : nuevo ? 'Para lo que no está en Trello: otra marca, un pedido suelto o algo que no es video (fotos, pantalla…). Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer".' : '') + '</p>' +
       (deTrello ? '' :
         '<div class="field">¿Qué es?<div class="seg" id="tp"><button data-t="video"' + (x.tipo === 'video' ? ' class="on"' : '') + '>🎬 Video</button><button data-t="extra"' + (x.tipo !== 'video' ? ' class="on"' : '') + '>📸 Otra cosa (fotos, pantalla, etc.)</button></div></div>' +
         (P ? '<label class="field">Filmmaker<select id="qu">' + D.personas.map(p => '<option value="' + p.clave + '"' + (x.quien === p.clave ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' : '') +
         '<div class="two"><label class="field">Marca<select id="ma">' + opts + '</select></label><label class="field" id="otraW"' + (otra ? '' : ' style="display:none"') + '>Nombre de la marca<input id="mn" maxlength="60" value="' + esc(x.mnombre) + '"></label></div>' +
         '<label class="field">Título o referencia<input id="ti" maxlength="160" placeholder="Reel | Pan dulce con Martín · Produ fotos web…" value="' + esc(x.titulo) + '"></label>' +
-        '<label class="field">Link (guion, Drive, lo que sirva)<input id="gu" maxlength="300" value="' + esc(x.guion) + '"></label>') +
-      '<div class="two"><label class="field">Fecha de producción<input id="f" type="date" value="' + esc(x.producido || '') + '"></label><label class="field">Monto<input id="mo" inputmode="numeric" value="' + esc(x.monto || '') + '"></label></div>' +
+        '<label class="field">Link (guion, Drive, lo que sirva)<input id="gu" maxlength="300" value="' + esc(x.guion) + '"></label>' +
+        '<label class="field">Para cuándo hay que entregarlo<input id="en" type="date" value="' + esc(x.entrega || '') + '"></label>') +
+      '<div class="two"><label class="field">Fecha de producción <small style="color:var(--mu)">(si ya está hecho)</small><input id="f" type="date" value="' + esc(x.producido || '') + '"></label><label class="field">Monto<input id="mo" inputmode="numeric" value="' + esc(x.monto || '') + '"></label></div>' +
       '<label class="field">Nota<input id="ob" maxlength="300" value="' + esc(x.obs) + '"></label>' +
       (!nuevo && P ? '<div class="field">Estado<div class="seg">' + (x.entregado ? '<button data-op="aprobar0">Sacar aprobación</button>' : '<button data-op="aprobar">Aprobar</button>') + (x.pagado ? '<button data-op="pagado0">Sacar pagado</button>' : '<button data-op="pagado">Marcar pagado</button>') + '</div></div>' : '') +
       '<div class="err" id="er"></div><div class="acts">' +
@@ -267,7 +269,7 @@ a.pill:hover{filter:brightness(1.25)}
       const body = { op: 'guardar', id: nuevo ? '' : x.id, producido: $('#f').value, monto: $('#mo').value, obs: $('#ob').value };
       if (!deTrello) {
         const ma = $('#ma').value;
-        Object.assign(body, { tipo, titulo: $('#ti').value.trim(), guion: $('#gu').value.trim(), marca: ma === '__otra' ? '' : ma, mnombre: ma === '__otra' ? $('#mn').value.trim() : '', quien: $('#qu') ? $('#qu').value : undefined });
+        Object.assign(body, { tipo, titulo: $('#ti').value.trim(), guion: $('#gu').value.trim(), entrega: $('#en').value, marca: ma === '__otra' ? '' : ma, mnombre: ma === '__otra' ? $('#mn').value.trim() : '', quien: $('#qu') ? $('#qu').value : undefined });
         if (!ma) return er('Elegí la marca');
         if (ma === '__otra' && !body.mnombre) return er('Escribí el nombre de la marca');
         if (!body.titulo) return er('Poné qué es');

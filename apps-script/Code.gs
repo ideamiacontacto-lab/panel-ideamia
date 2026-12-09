@@ -3735,7 +3735,7 @@ function videosAccion_(b, clave) {
       }
       if (!x.card) {   // lo cargado a mano se puede cambiar entero; lo de Trello, solo fecha, monto y nota
         x.titulo = t(b.titulo, 160); x.tipo = b.tipo === 'video' ? 'video' : 'extra'; x.guion = t(b.guion, 300);
-        x.marca = cat.marcas.some(m => m.slug === b.marca) ? b.marca : ''; x.mnombre = x.marca ? '' : t(b.mnombre, 60);
+        x.marca = cat.marcas.some(m => m.slug === b.marca) ? b.marca : ''; x.mnombre = x.marca ? '' : t(b.mnombre, 60); if (b.entrega !== undefined) x.entrega = fecha(b.entrega);   // extras pendientes: para cuándo hay que entregarlo
         if (!x.titulo) { g.l = g.l.filter(z => z !== x); return { error: 'datos', mensaje: 'Poné qué es' }; }
       }
       if (b.producido !== undefined) x.producido = fecha(b.producido);
