@@ -32,7 +32,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 .meses{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border:1px solid var(--ln);border-radius:14px;overflow:hidden;margin:0 0 6px}
 .meses button{background:var(--c1);border:0;border-left:1px solid var(--ln);padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .meses button:first-child{border-left:0}.meses span{font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
-.meses b{font:400 18px/1 'Bebas Neue';white-space:nowrap}.meses .vacio b{color:var(--dim)}.meses .on{background:var(--y)}.meses .on span,.meses .on b{color:#0A0A0A}
+.meses b{font:400 18px/1 'Bebas Neue';white-space:nowrap}.meses .vacio b{color:var(--dim)}.meses small{font-size:10.5px;color:var(--mu);white-space:nowrap}.meses small.h{color:var(--y)}.meses .on small{color:#0A0A0A}.meses .on{background:var(--y)}.meses .on span,.meses .on b{color:#0A0A0A}
 .anio{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12.5px;color:var(--mu)}.anio button{background:none;border:1px solid var(--ln);border-radius:8px;padding:2px 9px}
 .tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 6px}
 .tot div{background:var(--c1);border:1px solid var(--ln);border-radius:16px;padding:12px 14px}
@@ -140,6 +140,9 @@ a.pill:hover{filter:brightness(1.25)}
     const pag = L.filter(x => x.estado === 'pagado' && enMes(x)).sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
     const prodMes = L.filter(x => x.estado === 'producido' && enMes(x));
     const anio = Number(S.mes.slice(0, 4)), fPago = ultimoHabil(S.mes);
+    // 9/12 (Joaquín): "Para hacer" se ve por mes, el que se elige arriba (por fecha de entrega). En el mes actual también van los atrasados y los que no tienen fecha.
+    const mesHoy = hoy.slice(0, 7), enMesH = x => x.ent ? x.ent.slice(0, 7) === S.mes || (S.mes === mesHoy && x.ent < hoy) : S.mes === mesHoy;
+    const hacerMes = hacer.filter(enMesH), cuentaH = m => hacer.filter(x => x.ent && x.ent.slice(0, 7) === m).length;
     const totMes = m => monto(L.filter(x => x.mesPago === m && (x.estado === 'cobrar' || x.estado === 'pagado')));
     const yo = D.yo, persona = ver ? nomPers(ver) : P ? 'Todos' : yo.nombre;
     const fila = (x, tipo) => {
@@ -164,7 +167,7 @@ a.pill:hover{filter:brightness(1.25)}
     };
     const manana = (() => { const p = hoy.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + 1, 12); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); })();
     const porMes = A => {
-      if (!A.length) return '<div class="empty">No hay videos pendientes en Producción.</div>';
+      if (!A.length) return '<div class="empty">No hay nada para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '.</div>';
       const G = [], add = (k, tit, sub, cls) => { let g = G.find(z => z.k === k); if (!g) G.push(g = { k, tit, sub, cls, l: [] }); return g; };
       A.forEach(x => {
         if (!x.ent) return add('zz', 'Sin fecha', 'a los de Trello ponerles fecha en SCL; a los extras, tocá Editar', '').l.push(x);
@@ -174,7 +177,7 @@ a.pill:hover{filter:brightness(1.25)}
       });
       G.sort((a, b) => a.k.localeCompare(b.k));
       let abiertos = 0;
-      return G.map(g => { const open = g.cls === 'atr' || (g.k !== 'zz' && abiertos++ < 2);
+      return G.map(g => { const open = true;
         return '<details class="mesg ' + g.cls + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.tit) + '</b><span>' + g.l.length + (g.l.length === 1 ? ' video' : ' videos') + (g.sub ? ' · ' + g.sub : '') + '</span><i>▶</i></summary>' + g.l.map(x => fila(x, 'hacer')).join('') + '</details>'; }).join('');
     };
     const grupo = (tit, ayuda, A, tipo, vacio) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span></div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
@@ -183,14 +186,14 @@ a.pill:hover{filter:brightness(1.25)}
       '<p class="sub">' + (P ? 'Lo que produce cada filmmaker y lo que hay que pagarle.' : 'Tus videos: los que tenés para hacer (salen de Trello), los que ya produjiste y lo que vas a cobrar.') +
       ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' +
       (P ? '<div class="ps" style="margin-bottom:12px"><button class="chip' + (!ver ? ' on' : '') + '" data-ver="">Todos</button>' + D.personas.map(p => '<button class="chip' + (ver === p.clave ? ' on' : '') + '" data-ver="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' : '') +
-      '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· mes de producción (el que se cobra)</span></div>' +
-      '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b></button>'; }).join('') + '</div>' +
-      '<div class="tot"><div><span>Para hacer</span><b>' + hacer.length + '</b><small>videos en Trello</small></div>' +
+      '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· tocá un mes para ver qué hay que entregar y lo que se cobra</span></div>' +
+      '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); const h = cuentaH(m) + (m === mesHoy ? hacer.filter(x => !x.ent || x.ent < hoy).length : 0); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t || h ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b><small class="' + (h ? 'h' : '') + '">' + (h ? h + ' a hacer' : '·') + '</small></button>'; }).join('') + '</div>' +
+      '<div class="tot"><div><span>Para hacer</span><b>' + hacerMes.length + '</b><small>para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div>' +
       '<div><span>Producidos</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
       '<div class="cob"><span>A cobrar</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
-      '<div class="grupo">Para hacer <span>de Trello y extras · entregar por lo menos 2 días antes de que salga</span><button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacer) +
+      '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span><button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
