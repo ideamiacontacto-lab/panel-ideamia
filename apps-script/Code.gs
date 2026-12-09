@@ -513,7 +513,7 @@ function leerTrello_(cat) {
     rutas.push('/boards/' + b.id + '/cards?filter=open&fields=name,desc,due,dueComplete,start,idList,shortUrl,dateLastActivity,labels&attachments=true&attachment_fields=name,url,mimeType');
   });
   const res = trelloVarios_(rutas);
-  const cards = [], haceUnaSemana = Date.now() - 7 * 864e5, indice = {}, fallas = [];
+  const cards = [], haceUnaSemana = Date.now() - 7 * 864e5, indice = {}, fallas = [], listosProd = [];   // listosProd: videos aprobados (Seguimiento de videos, 9/12/2026)
   elegidos.forEach((b, i) => {
     const iA = unida ? i : i * 2, iB = unida ? i : i * 2 + 1, tarjetas = res[iB] == null ? null : unida ? (Array.isArray(res[iB].cards) ? res[iB].cards : null) : res[iB];
     // si Trello no devolvió este tablero (ni al reintentar), se avisa y después se conservan sus tarjetas de la lectura anterior
@@ -532,6 +532,9 @@ function leerTrello_(cat) {
       // Tableros de Diseño y Producción (para la vista de revisión de Ivo): piezas pendientes de entrega y en revisión.
       if (b.tipo === 'diseno' || b.tipo === 'produccion') {
         const n = norm_(l.name);
+        // Producción → "Material listo para entregar": el video quedó aprobado (para el seguimiento de pagos de los filmmakers). Sigue su camino de siempre.
+        if (b.tipo === 'produccion' && /listo|entregad|aprobad/.test(n) && !/pendiente/.test(n) && new Date(c.dateLastActivity).getTime() > Date.now() - 60 * 864e5)
+          listosProd.push({ id: c.id, n: c.name, url: c.shortUrl, m: b.marca, lista: l.name, tablero: b.nombre, act: c.dateLastActivity });
         const etapa = /revisi/.test(n) ? 'revision' : /correc|redise/.test(n) ? 'correccion' : /espera/.test(n) ? 'espera' : /pendiente|pedido/.test(n) ? 'pendiente' : '';
         if (etapa) {
           const fmt = /histori/.test(n) ? 'historia' : /reel|video/.test(n) ? 'reel' : b.tipo === 'produccion' ? 'video' : 'diseno';
@@ -607,6 +610,12 @@ function leerTrello_(cat) {
     }
     if (c.cat === 'pieza') { const t = norm_(c.n + ' ' + c.lab.join(' ')); if (c.formato === 'video') c.formato = /histori/.test(t) ? 'historia' : 'reel'; else if (c.formato === 'diseno' && /carrus/.test(t)) c.formato = 'carrusel'; }
   });
+  listosProd.forEach(c => {
+    const m = /trello\.com\/c\/([A-Za-z0-9]+)/.exec(c.n), orig = m && indice[m[1]], hp = hist[c.id] || {};
+    if (orig) { c.n = orig.n; c.ourl = orig.url; c.salida = orig.due || null; c.lab = orig.lab || []; }
+    c.formato = /histori/.test(norm_(c.n + ' ' + (c.lab || []).join(' '))) ? 'historia' : 'reel';
+    c.aprobado = hp.movida && /listo|entregad|aprobad/.test(norm_(hp.a || '')) ? hp.movida : c.act;
+  });
   cards.forEach(c => {
     if (c.tipo !== 'project') return;
     const m = /trello\.com\/c\/([A-Za-z0-9]+)/.exec(c.n);
@@ -615,7 +624,7 @@ function leerTrello_(cat) {
     c.n = orig.n; c.m = orig.m ? [orig.m] : c.m; c.origen = orig.tablero + ' · ' + orig.lista;
     if (vivas[orig.id]) c.dup = true; // la original ya aparece en el panel
   });
-  return { tableros: elegidos, cards, fallas };
+  return { tableros: elegidos, cards, fallas, listosProd };
 }
 
 /* ---------------- archivos en Drive (foto de Trello + memoria de la IA) ---------------- */
@@ -792,6 +801,7 @@ function actualizar(desdeWeb) {
       const ant = leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json');
       snap.tableros.filter(b => b.fallo).forEach(b => {
         (ant.cards || []).filter(c => c.tablero === b.nombre).forEach(c => snap.cards.push(c));
+        (ant.listosProd || []).filter(c => c.tablero === b.nombre).forEach(c => snap.listosProd.push(c));
         const bt = (ant.tableros || []).filter(x => x.nombre === b.nombre)[0];
         if (bt) { b.listas = bt.listas; b.etiquetas = bt.etiquetas; }
       });
@@ -809,6 +819,7 @@ function actualizar(desdeWeb) {
     try { seguimientoEnviar_(snap, cat, cfg); } catch (e) {}
     // calendario anual y OKR de cada marca: se releen solos una vez por semana (lo usa la pestaña Anual y el mensaje del mes)
     try { anualDatos_(snap, cat); } catch (e) {}
+    try { videosSync_(snap, cat, cfg); } catch (e) { P.setProperty('VIDEOS_NOTA', new Date().toISOString() + ' · ERROR: ' + String(e.message || e).slice(0, 200)); }   // seguimiento de videos: aprobados → a cobrar
     tk_("privados"); snap.generado = new Date().toISOString();
     guardarJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json', snap);
     P.deleteProperty('ULTIMA_FALLA');
@@ -937,7 +948,7 @@ function panel_(personaClave, ctx) {
   // Ivo (rol "Dirección" o "Creativo"): ve todas las marcas y la vista de revisión (diseños, videos y guiones de la semana)
   const esRevisa = esProject || /direcc|creativ/i.test(yo.rol);
   // Filmmaker: ve solo sus piezas de Producción, los guiones de sus marcas, sus visitas y las reuniones de guiones
-  const esFilm = /film|audiovis/i.test(yo.rol), film = esFilm ? filmConfig_(cfg, cat) : null;
+  const esFilm = /film|audiovis/i.test(yo.rol), film = esFilm ? filmConfig_(cfg, cat, yo.clave) : null;
   const misMarcas = cat.marcas.filter(m => esFilm ? film.todas.indexOf(m.slug) >= 0 : (esRevisa || m.sm === yo.clave || m.cm === yo.clave));
   const slugs = misMarcas.map(m => m.slug);
   const hoy = ctx.hoy;
@@ -1638,7 +1649,11 @@ function probarRevisionViva() {
    Se puede cambiar desde la pestaña Config del Sheet con FILM_REELS, FILM_HISTORIAS, FILM_VISITAS y FILM_REUNION_HORA
    (nombres de marca separados por coma; en visitas, "marca=día ideal" separadas por punto y coma). */
 const FILM_DEF = { reels: 'isco, quality mayorista, quality, sfb, gabriel varisco', historias: 'vice', visitas: 'gabriel varisco=lunes o viernes; isco; quality; vice', hora: '16:00' };
-function filmConfig_(cfg, cat) {
+// Lu (9/12/2026): filma Tritato, Vice y 1Tal. Cada filmmaker que no sea Bauti tiene sus marcas acá o en Config FILM_REELS_<CLAVE> / FILM_HISTORIAS_<CLAVE>.
+const FILM_DEF_PERSONA = { lu: { reels: 'tritato, vice, 1tal', historias: '', visitas: '' } };
+function filmConfig_(cfg, cat, clave) {
+  const K = String(clave || '').toUpperCase(), dp = FILM_DEF_PERSONA[norm_(clave || '')];
+  if (K && (dp || cfg['FILM_REELS_' + K])) cfg = Object.assign({}, cfg, { FILM_REELS: cfg['FILM_REELS_' + K] || (dp || {}).reels || ' ', FILM_HISTORIAS: cfg['FILM_HISTORIAS_' + K] || (dp || {}).historias || ' ', FILM_VISITAS: cfg['FILM_VISITAS_' + K] || (dp || {}).visitas || ' ' });
   const slug = n => marcasEn_(String(n || ''), cat.marcas)[0] || '';
   const varios = txt => String(txt || '').split(',').map(slug).filter((s, i, a) => s && a.indexOf(s) === i);
   const reels = varios(cfg.FILM_REELS || FILM_DEF.reels), historias = varios(cfg.FILM_HISTORIAS || FILM_DEF.historias);
@@ -1671,7 +1686,7 @@ function prodFalta_(x, recetas) {
   return L;
 }
 function prodDatos_(persona) {
-  const cfg = config_(), cat = catalogo_(), g = prodLeer_(), hoy = hoyAR_(), desde = ymd_(new Date(hoy.getTime() - 21 * 864e5)), film = filmConfig_(cfg, cat), recetas = prodRecetas_(cfg, cat);
+  const cfg = config_(), cat = catalogo_(), g = prodLeer_(), hoy = hoyAR_(), desde = ymd_(new Date(hoy.getTime() - 21 * 864e5)), film = filmConfig_(cfg, cat, persona), recetas = prodRecetas_(cfg, cat);
   const an = g.anot[persona] || {}, snap = snapshot_(), hace10 = Date.now() - 10 * 864e5;
   // reels de sus marcas que el CM pasó a Publicado en los últimos 10 días y todavía no anotó (ni descartó)
   const publicados = (snap.cards || []).filter(c => c.tipo === 'cm' && c.cat === 'hecho' && film.todas.indexOf(c.m[0]) >= 0 && esReel_(c) && !an[c.id] && c.due && new Date(c.due).getTime() > hace10 && new Date(c.due).getTime() <= Date.now() + 36e5)
@@ -2667,7 +2682,7 @@ function privadosArmar_(snap, cat, cfg, opciones) {
     const lineaF = c => '• **' + nombreMarca_(cat, c.m[0]) + '** · ' + Tipo[tipoF(c)] + ' · ' + String(c.n).slice(0, 70) + (c.etapa === 'correccion' ? ' · a corregir' : '') + (urgente(c) ? ' · URGENTE' : '') + ' · sale ' + fechaAR_(c.salida) + ' · ' + c.url;
     const cuenta = L => { const n = {}; L.forEach(c => n[tipoF(c)] = (n[tipoF(c)] || 0) + 1); const det = ['reel', 'historia', 'carrusel'].filter(t => n[t]).map(t => n[t] + ' ' + (n[t] === 1 ? t : plural[t])); return det.length > 1 ? det.slice(0, -1).join(', ') + ' y ' + det.slice(-1) : det[0] || ''; };
     cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).forEach(p => {
-      const pend = pendientesFilm_(snap, filmConfig_(cfg, cat)).map(c => Object.assign({}, c, { dp: diasA_(new Date(c.salida).getTime() - (c.formato === 'historia' ? 24 : 48) * 36e5), ds: diasA_(c.salida) }));
+      const pend = pendientesFilm_(snap, filmConfig_(cfg, cat, p.clave)).map(c => Object.assign({}, c, { dp: diasA_(new Date(c.salida).getTime() - (c.formato === 'historia' ? 24 : 48) * 36e5), ds: diasA_(c.salida) }));
       pend.forEach(c => filmInfo.pendientes.push(c.id));
       const atras = pend.filter(c => c.dp < 0), lim = dow === 6 ? 2 : 1; // el sábado también entra lo que vence el lunes (el domingo no se manda nada)
       const G = {
@@ -2925,7 +2940,7 @@ function avisosCanalArmar_(snap, cat, cfg, ahora) {
   const cuenta = L => { const n = {}; L.forEach(c => n[tipoF(c)] = (n[tipoF(c)] || 0) + 1); const det = ['reel', 'historia', 'carrusel'].filter(t => n[t]).map(t => n[t] + ' ' + (n[t] === 1 ? t : plural[t])); return det.length > 1 ? det.slice(0, -1).join(', ') + ' y ' + det.slice(-1) : det[0] || ''; };
   cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).forEach(p => {
     const id = idDiscord_(cfg, p.clave), arroba = id ? '<@' + id + '>' : p.nombre;
-    const pend = pendientesFilm_(snap, filmConfig_(cfg, cat)).map(c => Object.assign({}, c, { dp: diasA_(new Date(c.salida).getTime() - (c.formato === 'historia' ? 24 : 48) * 36e5), ds: diasA_(c.salida) }));
+    const pend = pendientesFilm_(snap, filmConfig_(cfg, cat, p.clave)).map(c => Object.assign({}, c, { dp: diasA_(new Date(c.salida).getTime() - (c.formato === 'historia' ? 24 : 48) * 36e5), ds: diasA_(c.salida) }));
     // 14/11/2026 (Joaquín): el aviso es 3 días HÁBILES antes de la fecha en que la tiene que cargar (no el mismo día); el de "te cargaron
     // una tarjeta" lo sigue mandando Make en el momento. Si esa fecha cae en fin de semana, el aviso sale el viernes.
     const habiles = n => { let k = 0; for (let d = 1; d <= n; d++) { const w = new Date(hoyMs + d * 864e5).getUTCDay(); if (w !== 0 && w !== 6) k++; } return k; };
@@ -3267,7 +3282,7 @@ function resumenSemanalArmar_(snap, cat, cfg) {
   cat.equipo.filter(p => !/project/i.test(p.rol)).forEach(p => {
     const L = [];
     if (/film|audiovis/i.test(p.rol)) {
-      const a = atrasadasFilm_(snap, filmConfig_(cfg, cat));
+      const a = atrasadasFilm_(snap, filmConfig_(cfg, cat, p.clave));
       if (a.length) L.push('• ' + a.length + (a.length === 1 ? ' pieza atrasada' : ' piezas atrasadas') + ': ' + a.slice(0, 4).map(c => nombreMarca_(cat, c.m[0]) + ' · ' + String(c.n).slice(0, 40)).join('; ') + (a.length > 4 ? '…' : ''));
     } else {
       let pn = null; try { pn = aplicarEstados_(base_(p.clave), est); } catch (e) {}
@@ -3626,6 +3641,135 @@ function calLimpiar_(b) {
   if (x.brain && bf && bf >= fecha) throw new Error('El brainstorming tiene que ser antes de la fecha');
   return { fecha: fecha, nombre: String(x.nombre).trim().slice(0, 150), nivel: nivel, que: String(x.que || '').trim().slice(0, 2000), como: String(x.como || '').trim().slice(0, 2000), brain: !!x.brain, brainFecha: x.brain ? (bf || calBrainFecha_(fecha)) : '' };
 }
+/* ---------------- SEGUIMIENTO DE VIDEOS de los filmmakers (9/12/2026, pedido de Joaquín) ----------------
+   Reemplaza la planilla "Seguimiento Videos". Web /videos/ (barra de arriba), para Bauti, Lu y el project.
+   · Para hacer: las tarjetas de Producción de las marcas de cada filmmaker (reels, no historias), con link al guion (la tarjeta de SCL).
+   · El filmmaker marca "Producido" con la fecha y el monto (a mano: no hay tarifa fija).
+   · Cuando en Producción pasan la tarjeta a "Material listo para entregar" queda "Entregado · a cobrar" (lo hace videosSync_ en cada lectura de Trello).
+   · El pago va al mes en que se PRODUJO el video (no al que entró ni al que se publicó) y se paga el último día hábil de ese mes.
+     Joaquín: "si el video se carga en noviembre pero él lo produce en diciembre, el pago entra para diciembre".
+   · Extras a mano: otra marca, pedidos sueltos o cosas que no son video (fotos, pantalla). Esos los aprueba el project.
+   · El project marca "Pagado". Archivo de Drive panel-ideamia-videos.json: { l: [items] }. */
+const VID_ARCH = ['VIDEOS_FILE_ID', 'panel-ideamia-videos.json'];
+const VID_DESDE = '2026-12-09';   // los aprobados en Trello desde este día se suman solos aunque nadie los haya marcado (lo anterior vino de la planilla)
+function vidLeer_() { const g = leerJson_(VID_ARCH[0], VID_ARCH[1]); g.l = g.l || []; return g; }
+function vidUltimoHabil_(mes) { const p = String(mes).split('-').map(Number), d = new Date(p[0], p[1], 0, 12); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd_(d); }
+const vidMes_ = x => x.mes || (x.producido ? x.producido.slice(0, 7) : x.entregado ? x.entregado.slice(0, 7) : '');
+const vidEstado_ = x => x.pagado ? 'pagado' : x.entregado ? 'cobrar' : x.producido ? 'producido' : 'hacer';
+const vidMonto_ = v => { const n = Number(String(v == null ? '' : v).replace(/[^\d]/g, '')); return n > 0 ? n : null; };
+function vidFilms_(cfg, cat) { return cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).map(p => ({ clave: p.clave, nombre: p.nombre, f: filmConfig_(cfg, cat, p.clave) })); }
+/* En cada lectura de Trello: lo que llegó a "Material listo para entregar" pasa a entregado (a cobrar). */
+function videosSync_(snap, cat, cfg) {
+  const L = snap.listosProd || []; if (!L.length) return;
+  const g = vidLeer_(), por = {}, films = vidFilms_(cfg, cat); let cambio = false;
+  g.l.forEach(x => { if (x.card) por[x.card] = x; });
+  L.forEach(c => {
+    if (c.formato === 'historia') return;
+    const ap = ymd_(new Date(c.aprobado || c.act)), x = por[c.id];
+    if (x) { if (!x.entregado) { x.entregado = ap; if (!x.producido) x.producido = ap; cambio = true; } return; }
+    if (ap < VID_DESDE) return;
+    const due = films.filter(z => z.f.reels.indexOf(c.m) >= 0)[0]; if (!due) return;
+    g.l.push({ id: Utilities.getUuid().slice(0, 8), quien: due.clave, card: c.id, marca: c.m, titulo: String(c.n || '').slice(0, 160), tipo: 'video', guion: c.ourl || '', trello: c.url || '',
+      salida: c.salida ? ymd_(new Date(c.salida)) : '', producido: ap, entregado: ap, pagado: '', monto: null, obs: '', origen: 'trello', t: new Date().toISOString() });
+    cambio = true;
+  });
+  if (cambio) guardarJson_(VID_ARCH[0], VID_ARCH[1], g);
+}
+function videosVista_(clave) {
+  const cat = catalogo_(), cfg = config_(), yo = cat.equipo.filter(x => x.clave === clave)[0];
+  if (!yo) return { error: 'permiso', mensaje: 'Elegí quién sos' };
+  const esProj = /project|direcc|creativ/i.test(yo.rol), esFilm = /film|audiovis/i.test(yo.rol);
+  if (!esProj && !esFilm) return { error: 'permiso', mensaje: 'El seguimiento de videos es para los filmmakers y el project' };
+  const films = vidFilms_(cfg, cat), quienes = esProj ? films.map(p => p.clave) : [yo.clave];
+  const g = vidLeer_(), snap = snapshot_(), conCard = {}, etapa = {};
+  g.l.forEach(x => { if (x.card) conCard[x.card] = 1; });
+  (snap.cards || []).forEach(c => { if (c.cat === 'pieza' && c.tipo === 'produccion') etapa[c.id] = c.etapa; });
+  const items = g.l.filter(x => quienes.indexOf(x.quien) >= 0).map(x => { const mes = vidMes_(x); return Object.assign({}, x, { estado: vidEstado_(x), mesPago: mes, fechaPago: mes ? vidUltimoHabil_(mes) : '', etapa: x.card ? etapa[x.card] || '' : '' }); });
+  films.filter(p => quienes.indexOf(p.clave) >= 0).forEach(p => (snap.cards || []).filter(c => c.cat === 'pieza' && c.tipo === 'produccion' && c.formato !== 'historia' && !c.salio && !c.standby && !c.sinOrig &&
+    p.f.reels.indexOf(c.m[0]) >= 0 && !conCard[c.id] && ['pendiente', 'espera', 'correccion', 'revision'].indexOf(c.etapa) >= 0)
+    .forEach(c => items.push({ id: 'c:' + c.id, quien: p.clave, card: c.id, marca: c.m[0], titulo: c.n, tipo: 'video', guion: c.ourl || '', trello: c.url, salida: c.salida ? ymd_(new Date(c.salida)) : '', etapa: c.etapa, virtual: true, estado: 'hacer' })));
+  return { ok: true, hoy: ymd_(hoyAR_()), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, esProj: esProj,
+    personas: films.map(p => ({ clave: p.clave, nombre: p.nombre, marcas: p.f.reels })), marcas: cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })), items: items };
+}
+/* POST action 'videos': op producido | guardar | deshacer | aprobar | pagado | borrar. Devuelve la vista de nuevo. */
+function videosAccion_(b, clave) {
+  const cat = catalogo_(), cfg = config_(), yo = cat.equipo.filter(x => x.clave === clave)[0];
+  if (!yo) return { error: 'permiso', mensaje: 'Elegí quién sos' };
+  const esProj = /project|direcc|creativ/i.test(yo.rol), esFilm = /film|audiovis/i.test(yo.rol);
+  if (!esProj && !esFilm) return { error: 'permiso', mensaje: 'Solo filmmakers y el project' };
+  const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n), fecha = v => FECHA_RE_.test(String(v || '')) ? String(v) : '';
+  const op = String(b.op || ''), films = vidFilms_(cfg, cat);
+  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    const g = vidLeer_(); let x = g.l.filter(z => z.id === String(b.id || ''))[0];
+    if (!x && /^c:[0-9a-f]{24}$/.test(String(b.id || ''))) {   // video de Trello que todavía no se tocó: se crea al marcarlo
+      const id = String(b.id).slice(2), c = (snapshot_().cards || []).filter(z => z.id === id)[0];
+      if (!c) return { error: 'datos', mensaje: 'No encuentro esa tarjeta en Producción: actualizá la página' };
+      const due = films.filter(z => z.f.reels.indexOf(c.m[0]) >= 0)[0];
+      x = { id: Utilities.getUuid().slice(0, 8), quien: due ? due.clave : clave, card: c.id, marca: c.m[0], titulo: String(c.n || '').slice(0, 160), tipo: 'video', guion: c.ourl || '', trello: c.url || '',
+        salida: c.salida ? ymd_(new Date(c.salida)) : '', producido: '', entregado: '', pagado: '', monto: null, obs: '', origen: 'trello', t: new Date().toISOString() };
+      g.l.push(x);
+    }
+    if (op !== 'guardar' && !x) return { error: 'datos', mensaje: 'No encuentro ese video' };
+    if (x && !esProj && x.quien !== clave) return { error: 'permiso', mensaje: 'Ese video es de otra persona' };
+    if (x && x.pagado && !esProj) return { error: 'permiso', mensaje: 'Ya está pagado: si hay que cambiar algo, avisale a Joaquín' };
+    if (op === 'producido') {
+      x.producido = fecha(b.fecha) || ymd_(hoyAR_()); if (b.monto != null && b.monto !== '') x.monto = vidMonto_(b.monto); if (b.obs != null) x.obs = t(b.obs, 300);
+    } else if (op === 'guardar') {
+      if (!x) {
+        const quien = esProj && films.some(z => z.clave === b.quien) ? b.quien : clave;
+        x = { id: Utilities.getUuid().slice(0, 8), quien: quien, card: '', marca: '', titulo: '', tipo: 'extra', guion: '', trello: '', salida: '', producido: '', entregado: '', pagado: '', monto: null, obs: '', origen: 'manual', t: new Date().toISOString() };
+        g.l.push(x);
+      }
+      if (!x.card) {   // lo cargado a mano se puede cambiar entero; lo de Trello, solo fecha, monto y nota
+        x.titulo = t(b.titulo, 160); x.tipo = b.tipo === 'video' ? 'video' : 'extra'; x.guion = t(b.guion, 300);
+        x.marca = cat.marcas.some(m => m.slug === b.marca) ? b.marca : ''; x.mnombre = x.marca ? '' : t(b.mnombre, 60);
+        if (!x.titulo) { g.l = g.l.filter(z => z !== x); return { error: 'datos', mensaje: 'Poné qué es' }; }
+      }
+      if (b.producido !== undefined) x.producido = fecha(b.producido);
+      if (b.monto !== undefined) x.monto = vidMonto_(b.monto);
+      if (b.obs !== undefined) x.obs = t(b.obs, 300);
+      if (esProj && b.mes !== undefined) x.mes = /^\d{4}-\d{2}$/.test(b.mes || '') ? b.mes : '';
+    } else if (op === 'deshacer') {
+      if (x.entregado && !esProj) return { error: 'permiso', mensaje: 'Ya está aprobado: avisale a Joaquín si hay que cambiarlo' };
+      if (x.entregado) x.entregado = ''; else x.producido = '';
+      if (x.card && !x.producido && !x.entregado && !x.monto && !x.obs) g.l = g.l.filter(z => z !== x);   // vuelve a "para hacer" desde Trello
+    } else if (op === 'aprobar' || op === 'pagado') {
+      if (!esProj) return { error: 'permiso', mensaje: 'Eso lo marca Joaquín' };
+      const k = op === 'aprobar' ? 'entregado' : 'pagado';
+      x[k] = b.v === false ? '' : (fecha(b.fecha) || ymd_(hoyAR_()));
+      if (op === 'aprobar' && x.entregado && !x.producido) x.producido = x.entregado;
+      if (op === 'pagado' && x.pagado && !x.entregado) x.entregado = x.pagado;
+    } else if (op === 'borrar') {
+      if (x.card && !esProj) return { error: 'permiso', mensaje: 'Los videos de Trello no se borran desde acá' };
+      g.l = g.l.filter(z => z !== x);
+    } else return { error: 'datos', mensaje: 'Acción desconocida' };
+    guardarJson_(VID_ARCH[0], VID_ARCH[1], g);
+  } finally { lock.releaseLock(); }
+  return videosVista_(clave);
+}
+/* Una sola vez, desde el editor: suma a Lu al equipo (Filmmaker) y pasa la planilla "Seguimiento Videos" de Bauti (octubre a diciembre 2026). */
+function videosPreparar() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Equipo');
+  if (!rows_('Equipo').some(r => norm_(r[1]) === 'lu')) { sh.appendRow(['Lu', 'lu', 'Filmmaker']); console.log('Lu sumada al equipo como Filmmaker'); } else console.log('Lu ya estaba en el equipo');
+  CacheService.getScriptCache().remove('catalogo');
+  const g = vidLeer_();
+  if (g.l.some(x => x.origen === 'planilla')) return console.log('La planilla ya estaba importada (' + g.l.filter(x => x.origen === 'planilla').length + ' filas)');
+  const cat = catalogo_(), AL = { gv: 'gabriel varisco', mayorista: 'quality mayorista', dyb: 'demichelis', '1talqcocina': '1tal' };
+  const filas = JSON.parse(VID_PLANILLA);
+  filas.forEach(r => {
+    const [mes, real, marcaTxt, titulo, estado, entrega, pago, monto, obs, extra] = r;
+    const slug = marcasEn_(AL[norm_(marcaTxt)] || marcaTxt, cat.marcas)[0] || '';
+    const ent = /entregad|publicad/i.test(estado) || /pagad/i.test(pago);
+    g.l.push({ id: Utilities.getUuid().slice(0, 8), quien: 'bauti', card: '', marca: slug, mnombre: slug ? '' : marcaTxt, titulo: titulo, tipo: extra ? 'extra' : 'video', guion: '', trello: '', salida: '',
+      producido: real || (ent ? entrega || '' : ''), entregado: ent ? (entrega || real || vidUltimoHabil_(mes)) : '', pagado: /pagad/i.test(pago) ? vidUltimoHabil_(mes) : '',
+      monto: Number(monto) > 0 ? Number(monto) : null, obs: obs, mes: mes, origen: 'planilla', t: new Date().toISOString() });
+  });
+  guardarJson_(VID_ARCH[0], VID_ARCH[1], g);
+  console.log('Planilla importada: ' + filas.length + ' filas · sin marca del panel: ' + g.l.filter(x => x.origen === 'planilla' && !x.marca).map(x => x.mnombre).filter((v, i, a) => a.indexOf(v) === i).join(', '));
+}
+const VID_PLANILLA = '[["2026-10","2026-10-05","QUALITY","Reel | Dia del dulce de leche c/ Pame","Publicado","2026-10-07","Pagado",50000.0,"",0],["2026-10","2026-09-29","ISCO","Reel | Dia del dulce de leche","Publicado","2026-10-07","Pagado",50000.0,"",0],["2026-10","2026-10-13","SFB","Reel | Entrevista con Tati","En edición","","Pagado",50000.0,"",0],["2026-10","2026-10-06","MAYORISTA","Reel | LLegada puratos","Publicado","2026-10-06","Pagado",50000.0,"",0],["2026-10","2026-10-21","MAYORISTA","Reel | Abasto","Publicado","2026-10-23","Pagado",50000.0,"",0],["2026-10","2026-10-05","QUALITY","Reel | Restock dia de la madre","Publicado","2026-10-13","Pagado",50000.0,"",0],["2026-10","2026-10-13","QUALITY","Reel | Long Cake","Publicado","2026-10-20","Pagado",50000.0,"",0],["2026-10","2026-10-19","QUALITY","Reel | Box desayuno halloween","Publicado","2026-10-22","Pagado",50000.0,"",0],["2026-10","2026-10-09","ISCO","Carrusel | Antes y despues","Publicado","2026-10-09","Pagado",50000.0,"",0],["2026-10","","GV","Reel | Dia del pan","Pendiente","","Pendiente",0,"CANCELADO POR MOTIVOS AJENOS",0],["2026-10","2026-10-07","GV","Reel | Dia de la madre","Publicado","2026-10-13","Pagado",50000.0,"",0],["2026-10","2026-10-27","GV","Reel | Leudado del pan","Entregado","2026-10-28","Pagado",50000.0,"",0],["2026-10","2026-10-15","Tritato","Reel | Construccion del local","Entregado","2026-10-16","Pagado",50000.0,"",0],["2026-10","2026-10-21","SFB","Reel | Clase SFB","Publicado","2026-10-21","Pagado",50000.0,"",0],["2026-10","2026-10-23","ISCO","Reel | Halloween con Orne","Entregado","2026-10-27","Pagado",50000.0,"",0],["2026-10","2026-10-26","QUALITY","Reel | Comparativa manteca","Entregado","2026-10-29","Pagado",50000.0,"",0],["2026-10","2026-10-21","MAYORISTA","Reel | Comparativa Cookies","Entregado","","Pagado",50000.0,"",0],["2026-10","","GV","Reel | Presentacion camiones","Pendiente","","Pendiente",0,"FALTA CONFIRMACION SM",0],["2026-10","2026-10-28","ISCO","Reel | Alfajores Horno de mely","En edición","","Pagado",50000.0,"",0],["2026-10","","1TalQCocina","Video para pantalla television","Pendiente","2026-10-26","Pagado",50000.0,"",1],["2026-10","2026-10-02","ISCO","Produ fotos web","","","Pagado",40000.0,"",1],["2026-10","2026-10-09","ISCO","Produ fotos web","","","Pagado",40000.0,"",1],["2026-10","2026-10-16","ISCO","produ fotos web","","","Pagado",40000.0,"",1],["2026-11","2026-10-28","ISCO","Reel | Alfajores Horno de mely","Publicado","2026-11-05","Pagado",50000.0,"PAGADO EN NOVIEMBRE",0],["2026-11","2026-11-02","QUALITY","Reel | Merengue Clasico vs Ovablanca","Publicado","2026-11-10","Pagado",50000.0,"",0],["2026-11","2026-10-13","SFB","Reel | Entrevista con Tati","Publicado","2026-11-13","Pagado",50000.0,"PAGADO EN NOVIEMBRE",0],["2026-11","2026-11-18","MAYORISTA","Reel | Pannetones vs tegral","Publicado","2026-11-24","Pagado",50000.0,"",0],["2026-11","2026-11-18","MAYORISTA","Reel |Easy pannetone black","Entregado","2026-12-01","Pagado",50000.0,"",0],["2026-11","2026-11-13","GV","Reel | Presentacion camiones","Publicado","2026-11-17","Pagado",50000.0,"",0],["2026-11","2026-11-12","MAYORISTA","Reel | Tecnico puratos","Publicado","2026-11-20","Pagado",50000.0,"",0],["2026-11","2026-11-18","SFB","Reel | Peso muerto","Publicado","2026-11-22","Pagado",50000.0,"",0],["2026-11","2026-11-26","ISCO","Reel | Cookies navidad Mancho","En edición","2026-12-03","Pagado",50000.0,"",0],["2026-11","2026-11-30","ISCO","Reel | Medilune pan dulce","En edición","2026-12-03","Pagado",50000.0,"",0],["2026-11","2026-11-19","GV","Reel | Dif Dulce de leches","Publicado","2026-11-24","Pagado",50000.0,"",0],["2026-11","2026-11-26","ISCO","Reel | Meme equipo","En edición","","Pagado",50000.0,"",0],["2026-11","2026-11-18","QUALITY","Reel | Bandeja Pan Dulce Martin","Publicado","2026-11-24","Pagado",50000.0,"",0],["2026-11","2026-11-25","QUALITY","Reel | Madeleines con Pame","Entregado","2026-12-01","Pagado",50000.0,"",0],["2026-11","2026-11-30","GV","Reel | Medialunas con Medilune","En edición","","Pagado",50000.0,"",0],["2026-12","2026-12-02","QUALITY","Reel | Pinitos con martin","Pendiente","","",0,"",0],["2026-12","2026-11-02","QUALITY","Reel | Ventas","Pendiente","","",0,"",0],["2026-12","2026-12-02","MAYORISTA","Reel | Budines con Martin","Entregado","2026-12-08","",0,"",0],["2026-12","","DYB","Reel | Credito Hipotecario","Publicado","2026-12-01","",0,"",0],["2026-12","","NEXO","Reel | 3 Lineas de PVC","Entregado","2026-12-03","",0,"",0]]';
+
 /* POST action 'calPlan': op guardar | borrar | importar | trello (manda a Trello todas las que faltan). */
 function calPlan_(b, quien) {
   const cat = catalogo_(), m = cat.marcas.filter(x => x.slug === String(b.marca || ''))[0];
@@ -6559,6 +6703,11 @@ function doGet(e) {
       try { const f = freelance_(); try { const s = JSON.stringify(f); if (s.length < 95000) ca.put('frl', s, 300); } catch (x) {} return json_(f, q.cb); }
       catch (e) { return json_({ error: 'gmail', mensaje: /Gmail is not defined|permission|insufficient|scope/i.test(String(e.message || e)) ? 'Falta autorizar el permiso de Gmail: abrí el editor de Apps Script y corré probarFreelance.' : 'No se pudo leer el Gmail: ' + String(e.message || e).slice(0, 200) }, q.cb); }
     }
+    if (q.action === 'videos') { // web "Videos" (9/12/2026): seguimiento de videos y pagos de los filmmakers
+      const yo = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0], esPr = !!yo && /project/i.test(yo.rol);
+      if (!claveOk_(q.k, esPr)) return json_({ error: 'clave', mensaje: esPr ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
+      return json_(videosVista_(yo ? yo.clave : ''), q.cb);
+    }
     if (q.action === 'calendario') { // web "Calendario" (8/12/2026): el plan anual de cada marca, aparte del panel (como Brainstormings)
       const cat = catalogo_(), yo = cat.equipo.filter(x => x.clave === norm_(q.p || ''))[0], esProj = !!yo && /project/i.test(yo.rol);
       if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
@@ -6783,6 +6932,11 @@ function doPost__(e) {
         if (!claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Esto es solo para el project y dirección' });
         if (!/project|direcc|creativ/i.test(((catalogo_().equipo.filter(x => x.clave === norm_(quien))[0]) || {}).rol || '')) return json_({ error: 'permiso', mensaje: 'La agenda privada es solo para el project y dirección' });
         try { return json_(invitadosPrivada_(b)); } catch (e) { return json_({ error: 'calendario', mensaje: 'No se pudieron cambiar los invitados: ' + String(e.message || e).slice(0, 200) }); }
+      case 'videos': { // seguimiento de videos de los filmmakers (web Videos)
+        const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0];
+        if (yo && /project/i.test(yo.rol) && !claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' });
+        return json_(videosAccion_(b, yo ? yo.clave : ''));
+      }
       case 'calPlan': return json_(calPlan_(b, quien)); // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL
       case 'colab': { // colaboradores de una marca: guardar o borrar (social media de la marca o project)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0], m = catalogo_().marcas.filter(x => x.slug === String(b.marca || ''))[0];

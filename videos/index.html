@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="robots" content="noindex">
+<title>Videos · Ideamia</title>
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap">
+<style>
+/* Seguimiento de videos de los filmmakers (9/12/2026): reemplaza la planilla "Seguimiento Videos". Para hacer (de Trello) → Producido → Entregado · a cobrar → Pagado. */
+@media (max-width:700px){input,select,textarea{font-size:16px!important}}
+html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
+:root{--bg:#0A0A0A;--c1:#141414;--c2:#1C1C1C;--c3:#242424;--ln:#262626;--tx:#F5F5F5;--mu:#8C8C8C;--dim:#5E5E5E;--y:#FFF200;--ok:#5CE38A;--warn:#FFB454;--bad:#FF6B6B;--blue:#7AA2FF;--r:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.45 Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--y)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 80px}
+.kick{color:var(--mu);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px}h1 b{color:var(--y);font-weight:400}
+.sub{color:var(--mu);margin:0 0 16px;font-size:14px;max-width:660px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.yo{font-size:12.5px;color:var(--mu)}.yo button{background:none;border:0;color:var(--mu);text-decoration:underline;padding:0 0 0 6px}
+.btn{border:1px solid var(--ln);background:var(--c2);border-radius:999px;padding:9px 16px;font-weight:600;font-size:13.5px;transition:all .15s;white-space:nowrap}
+.btn:hover{border-color:#3a3a3a}.btn.y{background:var(--y);color:#0A0A0A;border-color:var(--y)}.btn.ok{background:var(--ok);color:#0A0A0A;border-color:var(--ok)}.btn.sm{padding:6px 12px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:default}.btn.link{background:none;border:0;color:var(--mu);text-decoration:underline;padding:6px 4px}
+.ps{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid var(--ln);background:var(--c1);border-radius:999px;padding:8px 14px}.chip.on{background:var(--y);color:#0A0A0A;border-color:var(--y)}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.barra .der{margin-left:auto}
+.meses{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border:1px solid var(--ln);border-radius:14px;overflow:hidden;margin:0 0 6px}
+.meses button{background:var(--c1);border:0;border-left:1px solid var(--ln);padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.meses button:first-child{border-left:0}.meses span{font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.meses b{font:400 18px/1 'Bebas Neue';white-space:nowrap}.meses .vacio b{color:var(--dim)}.meses .on{background:var(--y)}.meses .on span,.meses .on b{color:#0A0A0A}
+.anio{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12.5px;color:var(--mu)}.anio button{background:none;border:1px solid var(--ln);border-radius:8px;padding:2px 9px}
+.tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 6px}
+.tot div{background:var(--c1);border:1px solid var(--ln);border-radius:16px;padding:12px 14px}
+.tot b{display:block;font:400 30px/1 'Bebas Neue'}.tot span{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);font-weight:600}.tot small{display:block;color:var(--mu);font-size:12.5px;margin-top:3px}
+.tot .cob{border-color:rgba(255,242,0,.35)}.tot .cob b{color:var(--y)}.tot .pag b{color:var(--ok)}
+.grupo{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);font-weight:600;margin:22px 0 8px;display:flex;gap:8px;align-items:baseline}.grupo span{text-transform:none;letter-spacing:0;font-weight:400;color:var(--dim)}
+.fila{display:flex;gap:14px;align-items:center;background:var(--c1);border:1px solid var(--ln);border-radius:var(--r);padding:12px 16px;margin-bottom:8px}
+.fila .d{font:400 24px/1 'Bebas Neue';color:var(--y);width:50px;flex:none;text-align:center}.fila .d small{display:block;font:600 10px Outfit;letter-spacing:.08em;color:var(--mu);text-transform:uppercase;margin-top:2px}
+.fila .t{flex:1;min-width:0}.fila .n{font-weight:600;font-size:15px}
+.fila .m{font:400 24px/1 'Bebas Neue';white-space:nowrap;flex:none}.fila .m.v{color:var(--dim);font:500 12.5px Outfit}
+.fila .ac{display:flex;gap:6px;flex:none;align-items:center}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;align-items:center}
+.pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--c3);color:var(--mu);text-decoration:none}
+.pill.bad{background:rgba(255,107,107,.14);color:var(--bad)}.pill.warn{background:rgba(255,180,84,.14);color:var(--warn)}.pill.ok{background:rgba(92,227,138,.13);color:var(--ok)}.pill.y{background:rgba(255,242,0,.13);color:var(--y)}.pill.b{background:rgba(122,162,255,.14);color:var(--blue)}
+a.pill:hover{filter:brightness(1.25)}
+.obs{font-size:12.5px;color:var(--mu);margin-top:4px}
+.empty{color:var(--mu);padding:14px 0;font-size:14px}
+.nota{background:var(--c1);border:1px solid var(--ln);border-left:3px solid var(--y);border-radius:var(--r);padding:12px 16px;margin-top:20px;font-size:13.5px;color:#cfcfcf}.nota b{color:var(--tx)}.nota ul{margin:6px 0 0;padding-left:18px}.nota li{margin:3px 0}
+.gate{max-width:380px;margin:40px auto;display:flex;flex-direction:column;gap:12px}
+.gate input{background:var(--c1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:grid;place-items:center;z-index:100;padding:16px}
+.mb{background:var(--c1);border:1px solid var(--ln);border-radius:20px;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
+.mb h3{margin:0 0 4px;font-size:18px}.mb .q{color:var(--mu);font-size:13px;margin:0 0 14px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;font-size:12.5px;color:var(--mu)}
+.field input,.field select,.field textarea{background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;color:var(--tx);font-size:14px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{border:1px solid var(--ln);background:var(--bg);border-radius:999px;padding:7px 13px;font-size:13px}.seg button.on{background:var(--y);color:#0A0A0A;border-color:var(--y)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;align-items:center}.acts .izq{margin-right:auto}
+.err{color:var(--bad);font-size:13px;min-height:1em}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--tx);color:#0A0A0A;font-weight:600;border-radius:999px;padding:10px 18px;z-index:200;font-size:14px;max-width:92vw}
+@media (max-width:700px){h1{font-size:36px}.meses{grid-template-columns:repeat(6,minmax(0,1fr))}.meses button:nth-child(7){border-left:0}.meses button:nth-child(n+7){border-top:1px solid var(--ln)}
+  .tot{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.fila{flex-wrap:wrap}.fila .ac{width:100%;justify-content:flex-end}}
+</style>
+<script src="../config.js?v=76"></script>
+<script src="../ideamia-nav.js?v=12" defer></script>
+</head>
+<body>
+<div class="wrap" id="app"><div class="empty">Cargando…</div></div>
+<script>
+(function () {
+  const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
+  const lsGet = k => { try { const v = localStorage.getItem(k); return v == null ? '' : v; } catch (e) { return ''; } };
+  const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+  const jget = k => { const v = lsGet(k); try { return v ? JSON.parse(v) : ''; } catch (e) { return v; } };
+  const qs = new URLSearchParams(location.search);
+  const S = { persona: qs.get('p') || jget('pi:persona') || lsGet('ideamia:persona') || '', key: jget('pi:key') || lsGet('ideamia:clave') || '', pkey: jget('pi:pkey') || '',
+    data: null, mes: '', ver: lsGet('vid:ver') || '', equipo: null };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const DS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const dd = n => ('0' + n).slice(-2), dm = f => f ? String(f).slice(8, 10) + '/' + String(f).slice(5, 7) : '';
+  const dia = f => { if (!f) return ''; const p = f.split('-').map(Number); return DS[new Date(p[0], p[1] - 1, p[2], 12).getDay()] + ' ' + dm(f); };
+  const plata = n => n ? '$ ' + Number(n).toLocaleString('es-AR') : '';
+  const kplata = n => !n ? '·' : n >= 1e6 ? '$' + (n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace('.', ',') + 'M' : '$' + Math.round(n / 1000) + 'k';
+  const toast = t => { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
+  const clave = () => S.persona === 'project' ? (S.pkey || S.key) : S.key;
+  const ultimoHabil = mes => { const p = mes.split('-').map(Number), d = new Date(p[0], p[1], 0, 12); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); };
+  const ETAPA = { revision: ['En revisión en Trello', 'b'], correccion: ['Tiene correcciones', 'warn'], espera: ['En espera', ''], pendiente: ['', ''] };
+
+  /* ---------- entrada ---------- */
+  async function gate(msg) {
+    if (!S.equipo) { try { const r = await fetch(C.API_URL + '?action=equipo', { cache: 'no-store' }).then(r => r.json()); S.equipo = (r.equipo || []).filter(p => /film|audiovis|project|direcc|creativ/i.test(p.rol)); } catch (e) { S.equipo = []; } }
+    const ok = S.equipo.some(p => p.clave === S.persona);
+    app.innerHTML = '<div class="gate"><div class="kick">Ideamia</div><h1>Vi<b>deos</b></h1>' + (msg ? '<p class="sub">' + esc(msg) + '</p>' : '') +
+      '<p class="sub" style="margin:0">¿Quién sos?</p><div class="ps">' + S.equipo.map(p => '<button class="chip' + (S.persona === p.clave ? ' on' : '') + '" data-p="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' +
+      (ok ? '<input id="k" type="password" placeholder="' + (S.persona === 'project' ? 'Clave del project' : 'Clave del equipo') + '" autocomplete="current-password"><button class="btn y" id="ent">Entrar</button>' : '') + '</div>';
+    app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { S.persona = b.dataset.p; gate(msg); });
+    const k = app.querySelector('#k'); if (!k) return; k.focus();
+    const ent = () => { const v = k.value.trim(); if (!v) return toast('Poné la clave'); if (S.persona === 'project') S.pkey = v; else { S.key = v; lsSet('ideamia:clave', v); } lsSet('ideamia:persona', S.persona); cargar(); };
+    app.querySelector('#ent').onclick = ent; k.onkeydown = e => { if (e.key === 'Enter') ent(); };
+  }
+  async function cargar() {
+    if (!S.persona || !clave()) return gate('');
+    if (!S.data) { const c = jget('vid:cache:' + S.persona); if (c && c.items) { S.data = c; pintar(); } }
+    try {
+      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'videos', k: clave(), p: S.persona }), { cache: 'no-store' }).then(r => r.json());
+      if (r.error) { S.data = null; return gate(r.mensaje || r.error); }
+      guardar(r); pintar();
+    } catch (e) { if (!S.data) app.innerHTML = '<div class="empty">No se pudo cargar: ' + esc(e.message) + '. Probá de nuevo en un rato.</div>'; }
+  }
+  function guardar(r) { S.data = r; lsSet('vid:cache:' + S.persona, JSON.stringify(r)); }
+  async function enviar(body) {
+    const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'videos', k: clave(), persona: S.persona }, body)) }).then(r => r.json());
+    if (r.error) throw new Error(r.mensaje || r.error);
+    guardar(r); pintar(); return r;
+  }
+
+  /* ---------- vista ---------- */
+  const nomMarca = x => { const m = (S.data.marcas || []).find(z => z.slug === x.marca); return m ? m.nombre : (x.mnombre || 'Otra marca'); };
+  const nomPers = k => ((S.data.personas || []).find(p => p.clave === k) || { nombre: k }).nombre;
+  function pintar() {
+    const D = S.data, P = D.esProj, hoy = D.hoy;
+    if (!S.mes) S.mes = hoy.slice(0, 7);
+    const ver = P && D.personas.some(p => p.clave === S.ver) ? S.ver : '';
+    const L = D.items.filter(x => !ver || x.quien === ver);
+    const enMes = x => x.mesPago === S.mes, monto = A => A.reduce((s, x) => s + (Number(x.monto) || 0), 0);
+    const hacer = L.filter(x => x.estado === 'hacer').sort((a, b) => (a.salida || '9').localeCompare(b.salida || '9'));
+    const prod = L.filter(x => x.estado === 'producido').sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
+    const cob = L.filter(x => x.estado === 'cobrar' && (enMes(x) || x.mesPago < S.mes && S.mes === hoy.slice(0, 7))).sort((a, b) => (a.mesPago + a.producido).localeCompare(b.mesPago + b.producido));
+    const pag = L.filter(x => x.estado === 'pagado' && enMes(x)).sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
+    const prodMes = L.filter(x => x.estado === 'producido' && enMes(x));
+    const anio = Number(S.mes.slice(0, 4)), fPago = ultimoHabil(S.mes);
+    const totMes = m => monto(L.filter(x => x.mesPago === m && (x.estado === 'cobrar' || x.estado === 'pagado')));
+    const yo = D.yo, persona = ver ? nomPers(ver) : P ? 'Todos' : yo.nombre;
+    const fila = (x, tipo) => {
+      const vence = x.fechaPago && x.fechaPago < hoy && x.estado === 'cobrar';
+      const izq = tipo === 'hacer' ? (x.salida ? '<div class="d">' + dm(x.salida) + '<small>sale</small></div>' : '<div class="d" style="color:var(--dim)">·<small>sin fecha</small></div>')
+        : '<div class="d">' + (x.producido ? dm(x.producido) : '·') + '<small>' + (x.producido ? 'producido' : 'sin fecha') + '</small></div>';
+      const e = ETAPA[x.etapa] || ['', ''];
+      const pills = ['<span class="pill">' + esc(nomMarca(x)) + '</span>', x.tipo === 'extra' ? '<span class="pill y">Extra</span>' : '',
+        P && !ver ? '<span class="pill">' + esc(nomPers(x.quien)) + '</span>' : '',
+        e[0] && x.estado !== 'cobrar' && x.estado !== 'pagado' ? '<span class="pill ' + e[1] + '">' + e[0] + '</span>' : '',
+        tipo === 'cob' ? (vence ? '<span class="pill bad">Se pagaba el ' + dm(x.fechaPago) + '</span>' : '<span class="pill y">Se paga el ' + dia(x.fechaPago) + '</span>') : '',
+        tipo === 'pag' ? '<span class="pill ok">Pagado el ' + dm(x.pagado) + '</span>' : '',
+        tipo === 'prod' && !x.card ? '<span class="pill">Lo aprueba Joaquín</span>' : '',
+        x.guion ? '<a class="pill b" href="' + esc(x.guion) + '" target="_blank" rel="noopener">📝 Guion</a>' : '',
+        x.trello ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
+      const m = tipo === 'hacer' ? '' : x.monto ? '<div class="m">' + plata(x.monto) + '</div>' : '<div class="m v">sin monto</div>';
+      const acc = tipo === 'hacer' ? '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
+        : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>' +
+          (P && tipo === 'prod' ? '<button class="btn ok sm" data-apr="' + esc(x.id) + '">Aprobar</button>' : '') +
+          (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
+      return '<div class="fila">' + izq + '<div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills">' + pills + '</div>' + (x.obs ? '<div class="obs">' + esc(x.obs) + '</div>' : '') + '</div>' + m + '<div class="ac">' + acc + '</div></div>';
+    };
+    const grupo = (tit, ayuda, A, tipo, vacio) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span></div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
+    app.innerHTML =
+      '<div class="top"><div><div class="kick">Ideamia · Filmmakers</div><h1>Vi<b>deos</b></h1></div><div class="yo">' + esc(yo.nombre) + '<button id="salir">cambiar</button></div></div>' +
+      '<p class="sub">' + (P ? 'Lo que produce cada filmmaker y lo que hay que pagarle.' : 'Tus videos: los que tenés para hacer (salen de Trello), los que ya produjiste y lo que vas a cobrar.') +
+      ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' +
+      (P ? '<div class="ps" style="margin-bottom:12px"><button class="chip' + (!ver ? ' on' : '') + '" data-ver="">Todos</button>' + D.personas.map(p => '<button class="chip' + (ver === p.clave ? ' on' : '') + '" data-ver="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' : '') +
+      '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· mes de producción (el que se cobra)</span></div>' +
+      '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b></button>'; }).join('') + '</div>' +
+      '<div class="tot"><div><span>Para hacer</span><b>' + hacer.length + '</b><small>videos en Trello</small></div>' +
+      '<div><span>Producidos</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
+      '<div class="cob"><span>A cobrar</span><b>' + plata(monto(cob)) .replace('$ ', '$') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + '</small></div>' +
+      '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
+      '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
+      grupo('Para hacer', 'de Trello, por fecha de salida', hacer, 'hacer', 'No hay videos pendientes en Producción.') +
+      grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.') +
+      grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.') +
+      grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
+      '<div class="nota"><b>Cómo funciona</b><ul>' +
+      '<li>Los videos <b>para hacer</b> aparecen solos desde los tableros de Producción de tus marcas, con el link al guion.</li>' +
+      '<li>Cuando lo terminás, tocás <b>✓ Producido</b> y ponés la fecha y el monto.</li>' +
+      '<li>Cuando lo aprueban en Producción (pasa a "Material listo para entregar"), queda <b>Entregado · a cobrar</b> con el día de pago.</li>' +
+      '<li>El pago entra en el <b>mes en que lo produjiste</b>, aunque el video haya entrado antes o se publique después.</li>' +
+      '<li>Lo que no está en Trello (fotos, pantalla, otra marca, un pedido suelto) lo cargás con <b>＋ Agregar extra</b>.</li></ul></div>';
+    app.querySelector('#salir').onclick = () => { S.data = null; S.persona = ''; gate(''); };
+    app.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { S.ver = b.dataset.ver; lsSet('vid:ver', S.ver); pintar(); });
+    app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
+    app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
+    app.querySelector('#extra').onclick = () => editar(null);
+    const it = id => D.items.find(x => x.id === id);
+    app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
+    app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
+    app.querySelectorAll('[data-apr]').forEach(b => b.onclick = () => accion(b, { op: 'aprobar', id: b.dataset.apr }, 'Aprobado: queda a cobrar'));
+    app.querySelectorAll('[data-pag]').forEach(b => b.onclick = () => accion(b, { op: 'pagado', id: b.dataset.pag }, '✓ Marcado como pagado'));
+  }
+  async function accion(btn, body, ok) { btn.disabled = true; try { await enviar(body); toast(ok); } catch (e) { btn.disabled = false; toast(e.message); } }
+
+  function modal(html) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="mb">' + html + '</div>'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); return m; }
+  function producido(x) {
+    const m = modal('<h3>✓ Producido</h3><p class="q">' + esc(x.titulo) + ' · ' + esc(nomMarca(x)) + '</p>' +
+      '<div class="two"><label class="field">¿Qué día lo produjiste?<input id="f" type="date" value="' + S.data.hoy + '"></label>' +
+      '<label class="field">Monto<input id="mo" inputmode="numeric" placeholder="$ 50.000"></label></div>' +
+      '<label class="field">Nota (opcional)<input id="ob" maxlength="300"></label>' +
+      '<p class="q" id="ms"></p><div class="err" id="er"></div><div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
+    const f = m.querySelector('#f'), ms = m.querySelector('#ms'), mo = m.querySelector('#mo');
+    const aviso = () => { const v = f.value; ms.textContent = v ? 'Se cobra en ' + MES[Number(v.slice(5, 7)) - 1].toLowerCase() + ' (se paga el ' + dia(ultimoHabil(v.slice(0, 7))) + '), cuando lo aprueben en Producción.' : ''; };
+    f.oninput = aviso; aviso(); formatoPlata(mo); mo.focus();
+    m.querySelector('[data-x]').onclick = () => m.remove();
+    m.querySelector('#ok').onclick = async e => {
+      if (!f.value) return m.querySelector('#er').textContent = 'Poné la fecha';
+      if (!mo.value.replace(/\D/g, '')) return m.querySelector('#er').textContent = 'Poné el monto';
+      e.target.disabled = true;
+      try { await enviar({ op: 'producido', id: x.id, fecha: f.value, monto: mo.value, obs: m.querySelector('#ob').value }); m.remove(); toast('✓ Producido'); } catch (er) { e.target.disabled = false; m.querySelector('#er').textContent = er.message; }
+    };
+  }
+  function formatoPlata(inp) { const f = () => { const n = inp.value.replace(/\D/g, ''); inp.value = n ? '$ ' + Number(n).toLocaleString('es-AR') : ''; }; inp.oninput = f; f(); }
+  function editar(x0) {
+    const D = S.data, P = D.esProj, nuevo = !x0, x = Object.assign({ tipo: 'extra', marca: '', mnombre: '', titulo: '', producido: D.hoy, monto: '', obs: '', guion: '', quien: S.ver || (P ? (D.personas[0] || {}).clave : D.yo.clave) }, x0 || {});
+    const deTrello = !!x.card, otra = !x.marca && !!x.mnombre;
+    const mios = P ? D.marcas : D.marcas.filter(m => ((D.personas.find(p => p.clave === D.yo.clave) || {}).marcas || []).indexOf(m.slug) >= 0);
+    const resto = D.marcas.filter(m => mios.indexOf(m) < 0);
+    const opts = '<option value="">Elegí la marca</option>' + mios.map(m => '<option value="' + m.slug + '"' + (x.marca === m.slug ? ' selected' : '') + '>' + esc(m.nombre) + '</option>').join('') +
+      (resto.length ? '<optgroup label="Otras marcas de Ideamia">' + resto.map(m => '<option value="' + m.slug + '"' + (x.marca === m.slug ? ' selected' : '') + '>' + esc(m.nombre) + '</option>').join('') + '</optgroup>' : '') +
+      '<option value="__otra"' + (otra ? ' selected' : '') + '>Otra (escribila)</option>';
+    const m = modal('<h3>' + (nuevo ? 'Agregar extra u otra marca' : 'Editar') + '</h3><p class="q">' + (deTrello ? esc(x.titulo) + ' · ' + esc(nomMarca(x)) : nuevo ? 'Para lo que no está en Trello: otra marca, un pedido suelto o algo que no es video (fotos, pantalla…).' : '') + '</p>' +
+      (deTrello ? '' :
+        '<div class="field">¿Qué es?<div class="seg" id="tp"><button data-t="video"' + (x.tipo === 'video' ? ' class="on"' : '') + '>🎬 Video</button><button data-t="extra"' + (x.tipo !== 'video' ? ' class="on"' : '') + '>📸 Otra cosa (fotos, pantalla, etc.)</button></div></div>' +
+        (P ? '<label class="field">Filmmaker<select id="qu">' + D.personas.map(p => '<option value="' + p.clave + '"' + (x.quien === p.clave ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></label>' : '') +
+        '<div class="two"><label class="field">Marca<select id="ma">' + opts + '</select></label><label class="field" id="otraW"' + (otra ? '' : ' style="display:none"') + '>Nombre de la marca<input id="mn" maxlength="60" value="' + esc(x.mnombre) + '"></label></div>' +
+        '<label class="field">Título o referencia<input id="ti" maxlength="160" placeholder="Reel | Pan dulce con Martín · Produ fotos web…" value="' + esc(x.titulo) + '"></label>' +
+        '<label class="field">Link (guion, Drive, lo que sirva)<input id="gu" maxlength="300" value="' + esc(x.guion) + '"></label>') +
+      '<div class="two"><label class="field">Fecha de producción<input id="f" type="date" value="' + esc(x.producido || '') + '"></label><label class="field">Monto<input id="mo" inputmode="numeric" value="' + esc(x.monto || '') + '"></label></div>' +
+      '<label class="field">Nota<input id="ob" maxlength="300" value="' + esc(x.obs) + '"></label>' +
+      (!nuevo && P ? '<div class="field">Estado<div class="seg">' + (x.entregado ? '<button data-op="aprobar0">Sacar aprobación</button>' : '<button data-op="aprobar">Aprobar</button>') + (x.pagado ? '<button data-op="pagado0">Sacar pagado</button>' : '<button data-op="pagado">Marcar pagado</button>') + '</div></div>' : '') +
+      '<div class="err" id="er"></div><div class="acts">' +
+      (!nuevo && (!deTrello || P) && !(x.pagado && !P) ? '<button class="btn link izq" id="del">Borrar</button>' : '') +
+      (!nuevo && x.producido && !x.entregado ? '<button class="btn link' + (deTrello ? ' izq' : '') + '" id="des">Volver a "para hacer"</button>' : '') +
+      '<button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
+    const $ = s => m.querySelector(s), er = t => $('#er').textContent = t;
+    formatoPlata($('#mo'));
+    let tipo = x.tipo;
+    m.querySelectorAll('#tp [data-t]').forEach(b => b.onclick = () => { tipo = b.dataset.t; m.querySelectorAll('#tp [data-t]').forEach(z => z.classList.toggle('on', z === b)); });
+    if ($('#ma')) $('#ma').onchange = () => { $('#otraW').style.display = $('#ma').value === '__otra' ? '' : 'none'; if ($('#ma').value === '__otra') $('#mn').focus(); };
+    m.querySelector('[data-x]').onclick = () => m.remove();
+    m.querySelectorAll('[data-op]').forEach(b => b.onclick = async () => { const op = b.dataset.op; b.disabled = true; try { await enviar({ op: op.replace('0', ''), id: x.id, v: !/0$/.test(op) }); m.remove(); toast('Listo'); } catch (e) { b.disabled = false; er(e.message); } });
+    if ($('#del')) $('#del').onclick = async () => { if (!confirm('¿Borrar "' + x.titulo + '"?')) return; try { await enviar({ op: 'borrar', id: x.id }); m.remove(); toast('Borrado'); } catch (e) { er(e.message); } };
+    if ($('#des')) $('#des').onclick = async () => { try { await enviar({ op: 'deshacer', id: x.id }); m.remove(); toast('Volvió a "para hacer"'); } catch (e) { er(e.message); } };
+    $('#ok').onclick = async e => {
+      const body = { op: 'guardar', id: nuevo ? '' : x.id, producido: $('#f').value, monto: $('#mo').value, obs: $('#ob').value };
+      if (!deTrello) {
+        const ma = $('#ma').value;
+        Object.assign(body, { tipo, titulo: $('#ti').value.trim(), guion: $('#gu').value.trim(), marca: ma === '__otra' ? '' : ma, mnombre: ma === '__otra' ? $('#mn').value.trim() : '', quien: $('#qu') ? $('#qu').value : undefined });
+        if (!ma) return er('Elegí la marca');
+        if (ma === '__otra' && !body.mnombre) return er('Escribí el nombre de la marca');
+        if (!body.titulo) return er('Poné qué es');
+      }
+      e.target.disabled = true;
+      try { await enviar(body); m.remove(); toast(nuevo ? 'Agregado' : 'Guardado'); } catch (er2) { e.target.disabled = false; er(er2.message); }
+    };
+    if ($('#ti')) $('#ti').focus();
+  }
+
+  cargar();
+})();
+</script>
+</body>
+</html>

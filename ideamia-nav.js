@@ -10,11 +10,12 @@
     { id: 'reportes', n: 'Reportes', u: 'https://ideamiacontacto-lab.github.io/reportes-ideamia/' },
     { id: 'brain', n: 'Brainstormings', c: 'Ideas', u: 'https://ideamiacontacto-lab.github.io/brainstormings-ideamia/' },
     { id: 'cal', n: 'Calendario', c: 'Año', u: 'https://ideamiacontacto-lab.github.io/panel-ideamia/calendario/' },   // 8/12/2026: plan anual por marca, para las social media
+    { id: 'vid', n: 'Videos', c: 'Videos', u: 'https://ideamiacontacto-lab.github.io/panel-ideamia/videos/' },   // 9/12/2026: seguimiento de videos y pagos de los filmmakers
     // Plan y Objetivos (OKR) ahora son pestañas del panel (22/10/2026): arriba quedan solo Reportes y Brainstormings
   ];
   const PRUEBA = false;   // 8/11/2026: la plataforma de prueba de Joaquín se borró
   const p = location.pathname + ' ' + location.host;
-  const actual = /\/prueba\/reportes/.test(location.pathname) ? 'reportes' : /\/prueba\/?$/.test(location.pathname) ? 'inicio' : /\/calendario\//.test(location.pathname) ? 'cal' : /objetivos/.test(location.pathname) ? 'okr' : /\/plan\//.test(location.pathname) ? 'plan' : /panel-ideamia|localhost:5190/.test(p) ? 'panel' : /reportes-ideamia/.test(p) ? 'reportes' : /brainstormings-ideamia/.test(p) ? 'brain' : '';
+  const actual = /\/prueba\/reportes/.test(location.pathname) ? 'reportes' : /\/prueba\/?$/.test(location.pathname) ? 'inicio' : /\/calendario\//.test(location.pathname) ? 'cal' : /\/videos\//.test(location.pathname) ? 'vid' : /objetivos/.test(location.pathname) ? 'okr' : /\/plan\//.test(location.pathname) ? 'plan' : /panel-ideamia|localhost:5190/.test(p) ? 'panel' : /reportes-ideamia/.test(p) ? 'reportes' : /brainstormings-ideamia/.test(p) ? 'brain' : '';
   const ls = { get: k => { try { return localStorage.getItem('ideamia:' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem('ideamia:' + k, v) : localStorage.removeItem('ideamia:' + k); } catch (e) {} } };
   window.IdeamiaSesion = { clave: () => ls.get('clave'), persona: () => ls.get('persona'), nombre: () => ls.get('nombre'), guardar: o => Object.keys(o).forEach(k => ls.set(k, o[k])) };
 
