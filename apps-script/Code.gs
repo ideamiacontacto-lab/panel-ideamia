@@ -3693,11 +3693,12 @@ function videosVista_(clave) {
   if (!esProj && !esFilm) return { error: 'permiso', mensaje: 'El seguimiento de videos es para los filmmakers y el project' };
   const films = vidFilms_(cfg, cat), quienes = esProj ? films.map(p => p.clave) : [yo.clave];
   const g = vidLeer_(), snap = snapshot_(), conCard = {}, etapa = {};
-  g.l.forEach(x => { if (x.card) conCard[x.card] = 1; });
+  g.l.forEach(x => { if (x.card) conCard[x.card] = 1; if (x.guion) conCard['o:' + x.guion] = 1; });   // 'o:' = tarjeta de SCL: dos tarjetas de Producción que apuntan al mismo video se muestran una vez
   (snap.cards || []).forEach(c => { if (c.cat === 'pieza' && c.tipo === 'produccion') etapa[c.id] = c.etapa; });
   const items = g.l.filter(x => quienes.indexOf(x.quien) >= 0 && !(x.origen === 'planilla' && !x.producido && !x.entregado)).map(x => { const mes = vidMes_(x); return Object.assign({}, x, { estado: vidEstado_(x), mesPago: mes, fechaPago: mes ? vidUltimoHabil_(mes) : '', etapa: x.card ? etapa[x.card] || '' : '' }); });
   films.filter(p => quienes.indexOf(p.clave) >= 0).forEach(p => (snap.cards || []).filter(c => c.cat === 'pieza' && c.tipo === 'produccion' && c.formato !== 'historia' && !c.salio && !c.standby && !c.sinOrig &&
     p.f.reels.indexOf(c.m[0]) >= 0 && !conCard[c.id] && ['pendiente', 'espera', 'correccion', 'revision'].indexOf(c.etapa) >= 0 && !g.l.some(z => vidIgual_(z, { m: c.m[0], n: c.n })))
+    .filter(c => !(c.ourl && conCard['o:' + c.ourl]) && (conCard['o:' + (c.ourl || c.id)] = 1))
     .forEach(c => items.push({ id: 'c:' + c.id, quien: p.clave, card: c.id, marca: c.m[0], titulo: c.n, tipo: 'video', guion: c.ourl || '', trello: c.url, salida: c.salida ? ymd_(new Date(c.salida)) : '', etapa: c.etapa, virtual: true, estado: 'hacer' })));
   return { ok: true, hoy: ymd_(hoyAR_()), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, esProj: esProj,
     personas: films.map(p => ({ clave: p.clave, nombre: p.nombre, marcas: p.f.reels })), marcas: cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })), items: items };
