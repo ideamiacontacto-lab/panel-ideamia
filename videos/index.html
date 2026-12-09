@@ -50,6 +50,9 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 a.pill:hover{filter:brightness(1.25)}
 .obs{font-size:12.5px;color:var(--mu);margin-top:4px}
 .empty{color:var(--mu);padding:14px 0;font-size:14px}
+.mesg{margin:0 0 4px}.mesg>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;padding:10px 2px 8px;border-top:1px solid var(--ln)}.mesg>summary::-webkit-details-marker{display:none}
+.mesg>summary b{font:400 24px/1 'Bebas Neue';letter-spacing:.03em;text-transform:uppercase}.mesg>summary span{color:var(--mu);font-size:13px}.mesg>summary i{margin-left:auto;color:var(--dim);font-style:normal;font-size:12px;transition:transform .2s}.mesg[open]>summary i{transform:rotate(90deg)}
+.mesg.atr>summary b{color:var(--bad)}.fila .d.bad{color:var(--bad)}.fila .d.warn{color:var(--warn)}
 .nota{background:var(--c1);border:1px solid var(--ln);border-left:3px solid var(--y);border-radius:var(--r);padding:12px 16px;margin-top:20px;font-size:13.5px;color:#cfcfcf}.nota b{color:var(--tx)}.nota ul{margin:6px 0 0;padding-left:18px}.nota li{margin:3px 0}
 .gate{max-width:380px;margin:40px auto;display:flex;flex-direction:column;gap:12px}
 .gate input{background:var(--c1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}
@@ -90,6 +93,8 @@ a.pill:hover{filter:brightness(1.25)}
   const toast = t => { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
   const clave = () => S.persona === 'project' ? (S.pkey || S.key) : S.key;
   const ultimoHabil = mes => { const p = mes.split('-').map(Number), d = new Date(p[0], p[1], 0, 12); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); };
+  // 9/12/2026 (Joaquín): el video tiene que estar entregado por lo menos 2 días antes de que salga; si cae fin de semana, el viernes anterior
+  const entregaDe = f => { if (!f) return ''; const p = f.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] - 2, 12); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); };
   const ETAPA = { revision: ['En revisión en Trello', 'b'], correccion: ['Tiene correcciones', 'warn'], espera: ['En espera', ''], pendiente: ['', ''] };
 
   /* ---------- entrada ---------- */
@@ -129,7 +134,7 @@ a.pill:hover{filter:brightness(1.25)}
     const ver = P && D.personas.some(p => p.clave === S.ver) ? S.ver : '';
     const L = D.items.filter(x => !ver || x.quien === ver);
     const enMes = x => x.mesPago === S.mes, monto = A => A.reduce((s, x) => s + (Number(x.monto) || 0), 0);
-    const hacer = L.filter(x => x.estado === 'hacer').sort((a, b) => (a.salida || '9').localeCompare(b.salida || '9'));
+    const hacer = L.filter(x => x.estado === 'hacer').map(x => Object.assign(x, { ent: entregaDe(x.salida) })).sort((a, b) => (a.ent || '9').localeCompare(b.ent || '9'));
     const prod = L.filter(x => x.estado === 'producido').sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
     const cob = L.filter(x => x.estado === 'cobrar' && (enMes(x) || x.mesPago < S.mes && S.mes === hoy.slice(0, 7))).sort((a, b) => (a.mesPago + a.producido).localeCompare(b.mesPago + b.producido));
     const pag = L.filter(x => x.estado === 'pagado' && enMes(x)).sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
@@ -139,10 +144,10 @@ a.pill:hover{filter:brightness(1.25)}
     const yo = D.yo, persona = ver ? nomPers(ver) : P ? 'Todos' : yo.nombre;
     const fila = (x, tipo) => {
       const vence = x.fechaPago && x.fechaPago < hoy && x.estado === 'cobrar';
-      const izq = tipo === 'hacer' ? (x.salida ? '<div class="d">' + dm(x.salida) + '<small>sale</small></div>' : '<div class="d" style="color:var(--dim)">·<small>sin fecha</small></div>')
+      const izq = tipo === 'hacer' ? (x.ent ? '<div class="d' + (x.ent < hoy ? ' bad' : x.ent <= manana ? ' warn' : '') + '">' + dm(x.ent) + '<small>' + (x.ent < hoy ? 'atrasado' : x.ent === hoy ? 'hoy' : 'entregar') + '</small></div>' : '<div class="d" style="color:var(--dim)">·<small>sin fecha</small></div>')
         : '<div class="d">' + (x.producido ? dm(x.producido) : '·') + '<small>' + (x.producido ? 'producido' : 'sin fecha') + '</small></div>';
       const e = ETAPA[x.etapa] || ['', ''];
-      const pills = ['<span class="pill">' + esc(nomMarca(x)) + '</span>', x.tipo === 'extra' ? '<span class="pill y">Extra</span>' : '',
+      const pills = ['<span class="pill">' + esc(nomMarca(x)) + '</span>', tipo === 'hacer' && x.salida ? '<span class="pill">Sale el ' + dia(x.salida) + '</span>' : '', x.tipo === 'extra' ? '<span class="pill y">Extra</span>' : '',
         P && !ver ? '<span class="pill">' + esc(nomPers(x.quien)) + '</span>' : '',
         e[0] && x.estado !== 'cobrar' && x.estado !== 'pagado' ? '<span class="pill ' + e[1] + '">' + e[0] + '</span>' : '',
         tipo === 'cob' ? (vence ? '<span class="pill bad">Se pagaba el ' + dm(x.fechaPago) + '</span>' : '<span class="pill y">Se paga el ' + dia(x.fechaPago) + '</span>') : '',
@@ -157,6 +162,21 @@ a.pill:hover{filter:brightness(1.25)}
           (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
       return '<div class="fila">' + izq + '<div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills">' + pills + '</div>' + (x.obs ? '<div class="obs">' + esc(x.obs) + '</div>' : '') + '</div>' + m + '<div class="ac">' + acc + '</div></div>';
     };
+    const manana = (() => { const p = hoy.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + 1, 12); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); })();
+    const porMes = A => {
+      if (!A.length) return '<div class="empty">No hay videos pendientes en Producción.</div>';
+      const G = [], add = (k, tit, sub, cls) => { let g = G.find(z => z.k === k); if (!g) G.push(g = { k, tit, sub, cls, l: [] }); return g; };
+      A.forEach(x => {
+        if (!x.ent) return add('zz', 'Sin fecha de salida', 'ponerle fecha en SCL', '').l.push(x);
+        if (x.ent < hoy) return add('00', 'Atrasados', 'ya tendrían que estar entregados', 'atr').l.push(x);
+        const m = x.ent.slice(0, 7), y = Number(m.slice(0, 4));
+        add(m, MES[Number(m.slice(5)) - 1] + (y !== Number(hoy.slice(0, 4)) ? ' ' + y : ''), '', '').l.push(x);
+      });
+      G.sort((a, b) => a.k.localeCompare(b.k));
+      let abiertos = 0;
+      return G.map(g => { const open = g.cls === 'atr' || (g.k !== 'zz' && abiertos++ < 2);
+        return '<details class="mesg ' + g.cls + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.tit) + '</b><span>' + g.l.length + (g.l.length === 1 ? ' video' : ' videos') + (g.sub ? ' · ' + g.sub : '') + '</span><i>▶</i></summary>' + g.l.map(x => fila(x, 'hacer')).join('') + '</details>'; }).join('');
+    };
     const grupo = (tit, ayuda, A, tipo, vacio) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span></div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
     app.innerHTML =
       '<div class="top"><div><div class="kick">Ideamia · Filmmakers</div><h1>Vi<b>deos</b></h1></div><div class="yo">' + esc(yo.nombre) + '<button id="salir">cambiar</button></div></div>' +
@@ -170,12 +190,12 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="cob"><span>A cobrar</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
-      grupo('Para hacer', 'de Trello, por fecha de salida', hacer, 'hacer', 'No hay videos pendientes en Producción.') +
+      '<div class="grupo">Para hacer <span>de Trello · entregar por lo menos 2 días antes de que salga</span></div>' + porMes(hacer) +
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
       '<div class="nota"><b>Cómo funciona</b><ul>' +
-      '<li>Los videos <b>para hacer</b> aparecen solos desde los tableros de Producción de tus marcas, con el link al guion.</li>' +
+      '<li>Los videos <b>para hacer</b> aparecen solos desde los tableros de Producción de tus marcas, con el link al guion, ordenados por mes y por el día en que hay que <b>entregarlos: 2 días antes de que salgan</b> (si cae fin de semana, el viernes anterior).</li>' +
       '<li>Cuando lo terminás, tocás <b>✓ Producido</b> y ponés la fecha y el monto.</li>' +
       '<li>Cuando lo aprueban en Producción (pasa a "Material listo para entregar"), queda <b>Entregado · a cobrar</b> con el día de pago.</li>' +
       '<li>El pago entra en el <b>mes en que lo produjiste</b>, aunque el video haya entrado antes o se publique después.</li>' +
