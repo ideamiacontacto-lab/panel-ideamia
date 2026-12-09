@@ -167,7 +167,7 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b></button>'; }).join('') + '</div>' +
       '<div class="tot"><div><span>Para hacer</span><b>' + hacer.length + '</b><small>videos en Trello</small></div>' +
       '<div><span>Producidos</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
-      '<div class="cob"><span>A cobrar</span><b>' + plata(monto(cob)) .replace('$ ', '$') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + '</small></div>' +
+      '<div class="cob"><span>A cobrar</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
       grupo('Para hacer', 'de Trello, por fecha de salida', hacer, 'hacer', 'No hay videos pendientes en Producción.') +

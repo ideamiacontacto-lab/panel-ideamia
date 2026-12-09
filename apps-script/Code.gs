@@ -3657,6 +3657,16 @@ function vidUltimoHabil_(mes) { const p = String(mes).split('-').map(Number), d 
 const vidMes_ = x => x.mes || (x.producido ? x.producido.slice(0, 7) : x.entregado ? x.entregado.slice(0, 7) : '');
 const vidEstado_ = x => x.pagado ? 'pagado' : x.entregado ? 'cobrar' : x.producido ? 'producido' : 'hacer';
 const vidMonto_ = v => { const n = Number(String(v == null ? '' : v).replace(/[^\d]/g, '')); return n > 0 ? n : null; };
+/* El mismo video cargado a mano o en la planilla (sin tarjeta) y en Trello: misma marca y mismo título (sin "Reel", "|", "con"…).
+   Así lo que se pagó por adelantado en la planilla no aparece de nuevo para hacer ni se cobra dos veces cuando lo aprueban. */
+const VID_STOP = ['reel', 'reels', 'video', 'de', 'del', 'con', 'el', 'la', 'los', 'las', 'y', 'en', 'a', 'para', 'por', 'un', 'una'];
+const vidTok_ = t => norm_(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9ñ ]+/g, ' ').split(' ').filter(w => w.length > 1 && VID_STOP.indexOf(w) < 0);
+function vidIgual_(x, c) {
+  if (x.card || x.marca !== c.m) return false;
+  const a = vidTok_(x.titulo), b = vidTok_(c.n); if (!a.length || !b.length) return false;
+  const [cor, lar] = a.length <= b.length ? [a, b] : [b, a], com = cor.filter(w => lar.indexOf(w) >= 0).length;
+  return (com === cor.length && cor.length >= 2) || com / (a.length + b.length - com) >= 0.6;
+}
 function vidFilms_(cfg, cat) { return cat.equipo.filter(p => /film|audiovis/i.test(p.rol)).map(p => ({ clave: p.clave, nombre: p.nombre, f: filmConfig_(cfg, cat, p.clave) })); }
 /* En cada lectura de Trello: lo que llegó a "Material listo para entregar" pasa a entregado (a cobrar). */
 function videosSync_(snap, cat, cfg) {
@@ -3666,7 +3676,8 @@ function videosSync_(snap, cat, cfg) {
   L.forEach(c => {
     if (c.formato === 'historia') return;
     const ap = ymd_(new Date(c.aprobado || c.act)), x = por[c.id];
-    if (x) { if (!x.entregado) { x.entregado = ap; if (!x.producido) x.producido = ap; cambio = true; } return; }
+    const y = x || g.l.filter(z => vidIgual_(z, c))[0];
+    if (y) { if (!y.card) { y.card = c.id; y.trello = y.trello || c.url || ''; y.guion = y.guion || c.ourl || ''; cambio = true; } if (!y.entregado) { y.entregado = ap; if (!y.producido) y.producido = ap; cambio = true; } return; }
     if (ap < VID_DESDE) return;
     const due = films.filter(z => z.f.reels.indexOf(c.m) >= 0)[0]; if (!due) return;
     g.l.push({ id: Utilities.getUuid().slice(0, 8), quien: due.clave, card: c.id, marca: c.m, titulo: String(c.n || '').slice(0, 160), tipo: 'video', guion: c.ourl || '', trello: c.url || '',
@@ -3684,9 +3695,9 @@ function videosVista_(clave) {
   const g = vidLeer_(), snap = snapshot_(), conCard = {}, etapa = {};
   g.l.forEach(x => { if (x.card) conCard[x.card] = 1; });
   (snap.cards || []).forEach(c => { if (c.cat === 'pieza' && c.tipo === 'produccion') etapa[c.id] = c.etapa; });
-  const items = g.l.filter(x => quienes.indexOf(x.quien) >= 0).map(x => { const mes = vidMes_(x); return Object.assign({}, x, { estado: vidEstado_(x), mesPago: mes, fechaPago: mes ? vidUltimoHabil_(mes) : '', etapa: x.card ? etapa[x.card] || '' : '' }); });
+  const items = g.l.filter(x => quienes.indexOf(x.quien) >= 0 && !(x.origen === 'planilla' && !x.producido && !x.entregado)).map(x => { const mes = vidMes_(x); return Object.assign({}, x, { estado: vidEstado_(x), mesPago: mes, fechaPago: mes ? vidUltimoHabil_(mes) : '', etapa: x.card ? etapa[x.card] || '' : '' }); });
   films.filter(p => quienes.indexOf(p.clave) >= 0).forEach(p => (snap.cards || []).filter(c => c.cat === 'pieza' && c.tipo === 'produccion' && c.formato !== 'historia' && !c.salio && !c.standby && !c.sinOrig &&
-    p.f.reels.indexOf(c.m[0]) >= 0 && !conCard[c.id] && ['pendiente', 'espera', 'correccion', 'revision'].indexOf(c.etapa) >= 0)
+    p.f.reels.indexOf(c.m[0]) >= 0 && !conCard[c.id] && ['pendiente', 'espera', 'correccion', 'revision'].indexOf(c.etapa) >= 0 && !g.l.some(z => vidIgual_(z, { m: c.m[0], n: c.n })))
     .forEach(c => items.push({ id: 'c:' + c.id, quien: p.clave, card: c.id, marca: c.m[0], titulo: c.n, tipo: 'video', guion: c.ourl || '', trello: c.url, salida: c.salida ? ymd_(new Date(c.salida)) : '', etapa: c.etapa, virtual: true, estado: 'hacer' })));
   return { ok: true, hoy: ymd_(hoyAR_()), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, esProj: esProj,
     personas: films.map(p => ({ clave: p.clave, nombre: p.nombre, marcas: p.f.reels })), marcas: cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })), items: items };
