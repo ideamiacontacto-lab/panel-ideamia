@@ -3769,7 +3769,7 @@ function videosAccion_(b, clave) {
     if (x && !esProj && x.quien !== clave) return { error: 'permiso', mensaje: 'Ese video es de otra persona' };
     if (x && x.pagado && !esProj) return { error: 'permiso', mensaje: 'Ya está pagado: si hay que cambiar algo, avisale a Joaquín' };
     if (op === 'producido') {
-      x.producido = fecha(b.fecha) || ymd_(hoyAR_()); if (b.monto != null && b.monto !== '') x.monto = vidMonto_(b.monto); if (b.obs != null) x.obs = t(b.obs, 300);
+      x.producido = fecha(b.fecha) || ymd_(hoyAR_()); if (esProj && b.monto != null && b.monto !== '') x.monto = vidMonto_(b.monto);   // 10/12 (Joaquín): el monto lo pone solo el project if (b.obs != null) x.obs = t(b.obs, 300);
     } else if (op === 'guardar') {
       if (!x) {
         const quien = esProj && films.some(z => z.clave === b.quien) ? b.quien : clave;
@@ -3782,7 +3782,7 @@ function videosAccion_(b, clave) {
         if (!x.titulo) { g.l = g.l.filter(z => z !== x); return { error: 'datos', mensaje: 'Poné qué es' }; }
       }
       if (b.producido !== undefined) x.producido = fecha(b.producido);
-      if (b.monto !== undefined) x.monto = vidMonto_(b.monto);
+      if (esProj && b.monto !== undefined) x.monto = vidMonto_(b.monto);
       if (b.obs !== undefined) x.obs = t(b.obs, 300);
       if (esProj && b.mes !== undefined) x.mes = /^\d{4}-\d{2}$/.test(b.mes || '') ? b.mes : '';
     } else if (op === 'deshacer') {

@@ -221,7 +221,7 @@ a.pill:hover{filter:brightness(1.25)}
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
       '<div class="nota"><b>Cómo funciona</b><ul>' +
       '<li>Los videos <b>para hacer</b> aparecen solos desde los tableros de Producción de tus marcas, con el link al guion, ordenados por mes y por el día en que hay que <b>entregarlos: 2 días antes de que salgan</b> (si cae fin de semana, el viernes anterior).</li>' +
-      '<li>Cuando lo terminás, tocás <b>✓ Producido</b> y ponés la fecha y el monto.</li>' +
+      '<li>Cuando lo terminás, tocás <b>✓ Producido</b> y ponés la fecha en que lo produjiste. El monto lo carga Joaquín.</li>' +
       '<li>Cuando lo aprueban en Producción (pasa a "Material listo para entregar"), queda <b>Entregado · a cobrar</b> con el día de pago.</li>' +
       '<li>El pago entra en el <b>mes en que lo produjiste</b>, aunque el video haya entrado antes o se publique después.</li>' +
       '<li>Lo que no está en Trello (fotos, pantalla, otra marca, un pedido suelto) lo cargás con <b>＋ Agregar extra</b>.</li></ul></div>';
@@ -244,18 +244,18 @@ a.pill:hover{filter:brightness(1.25)}
   function producido(x) {
     const m = modal('<h3>✓ Producido</h3><p class="q">' + esc(x.titulo) + ' · ' + esc(nomMarca(x)) + '</p>' +
       '<div class="two"><label class="field">¿Qué día lo produjiste?<input id="f" type="date" value="' + S.data.hoy + '"></label>' +
-      '<label class="field">Monto<input id="mo" inputmode="numeric" placeholder="$ 50.000"></label></div>' +
+      (S.data.esProj ? '<label class="field">Monto<input id="mo" inputmode="numeric" placeholder="$ 50.000"></label>' : '<label class="field">Monto<input id="mo" disabled placeholder="Lo pone Joaquín"></label>') + '</div>' +
       '<label class="field">Nota (opcional)<input id="ob" maxlength="300"></label>' +
       '<p class="q" id="ms"></p><div class="err" id="er"></div><div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
     const f = m.querySelector('#f'), ms = m.querySelector('#ms'), mo = m.querySelector('#mo');
     const aviso = () => { const v = f.value; ms.textContent = v ? 'Se cobra en ' + MES[Number(v.slice(5, 7)) - 1].toLowerCase() + ' (se paga el ' + dia(ultimoHabil(v.slice(0, 7))) + '), cuando lo aprueben en Producción.' : ''; };
-    f.oninput = aviso; aviso(); formatoPlata(mo); mo.focus();
+    f.oninput = aviso; aviso(); formatoPlata(mo); (S.data.esProj ? mo : f).focus();
     m.querySelector('[data-x]').onclick = () => m.remove();
     m.querySelector('#ok').onclick = async e => {
       if (!f.value) return m.querySelector('#er').textContent = 'Poné la fecha';
       if (!mo.value.replace(/\D/g, '')) return m.querySelector('#er').textContent = 'Poné el monto';
       e.target.disabled = true;
-      try { await enviar({ op: 'producido', id: x.id, fecha: f.value, monto: mo.value, obs: m.querySelector('#ob').value }); m.remove(); toast('✓ Producido'); } catch (er) { e.target.disabled = false; m.querySelector('#er').textContent = er.message; }
+      try { await enviar({ op: 'producido', id: x.id, fecha: f.value, monto: S.data.esProj ? mo.value : undefined, obs: m.querySelector('#ob').value }); m.remove(); toast('✓ Producido'); } catch (er) { e.target.disabled = false; m.querySelector('#er').textContent = er.message; }
     };
   }
   function formatoPlata(inp) { const f = () => { const n = inp.value.replace(/\D/g, ''); inp.value = n ? '$ ' + Number(n).toLocaleString('es-AR') : ''; }; inp.oninput = f; f(); }
@@ -275,7 +275,7 @@ a.pill:hover{filter:brightness(1.25)}
         '<label class="field">Título o referencia<input id="ti" maxlength="160" placeholder="Reel | Pan dulce con Martín · Produ fotos web…" value="' + esc(x.titulo) + '"></label>' +
         '<label class="field">Link (guion, Drive, lo que sirva)<input id="gu" maxlength="300" value="' + esc(x.guion) + '"></label>' +
         '<label class="field">Para cuándo hay que entregarlo<input id="en" type="date" value="' + esc(x.entrega || '') + '"></label>') +
-      '<div class="two"><label class="field">Fecha de producción <small style="color:var(--mu)">(si ya está hecho)</small><input id="f" type="date" value="' + esc(x.producido || '') + '"></label><label class="field">Monto<input id="mo" inputmode="numeric" value="' + esc(x.monto || '') + '"></label></div>' +
+      '<div class="two"><label class="field">Fecha de producción <small style="color:var(--mu)">(si ya está hecho)</small><input id="f" type="date" value="' + esc(x.producido || '') + '"></label><label class="field">Monto<input id="mo" inputmode="numeric"' + (P ? '' : ' disabled placeholder="Lo pone Joaquín"') + ' value="' + esc(x.monto || '') + '"></label></div>' +
       '<label class="field">Nota<input id="ob" maxlength="300" value="' + esc(x.obs) + '"></label>' +
       (!nuevo && P ? '<div class="field">Estado<div class="seg">' + (x.entregado ? '<button data-op="aprobar0">Sacar aprobación</button>' : '<button data-op="aprobar">Aprobar</button>') + (x.pagado ? '<button data-op="pagado0">Sacar pagado</button>' : '<button data-op="pagado">Marcar pagado</button>') + '</div></div>' : '') +
       '<div class="err" id="er"></div><div class="acts">' +
@@ -292,7 +292,7 @@ a.pill:hover{filter:brightness(1.25)}
     if ($('#del')) $('#del').onclick = async () => { if (!confirm('¿Borrar "' + x.titulo + '"?')) return; try { await enviar({ op: 'borrar', id: x.id }); m.remove(); toast('Borrado'); } catch (e) { er(e.message); } };
     if ($('#des')) $('#des').onclick = async () => { try { await enviar({ op: 'deshacer', id: x.id }); m.remove(); toast('Volvió a "para hacer"'); } catch (e) { er(e.message); } };
     $('#ok').onclick = async e => {
-      const body = { op: 'guardar', id: nuevo ? '' : x.id, producido: $('#f').value, monto: $('#mo').value, obs: $('#ob').value };
+      const body = { op: 'guardar', id: nuevo ? '' : x.id, producido: $('#f').value, monto: P ? $('#mo').value : undefined, obs: $('#ob').value };
       if (!deTrello) {
         const ma = $('#ma').value;
         Object.assign(body, { tipo, titulo: $('#ti').value.trim(), guion: $('#gu').value.trim(), entrega: $('#en').value, marca: ma === '__otra' ? '' : ma, mnombre: ma === '__otra' ? $('#mn').value.trim() : '', quien: $('#qu') ? $('#qu').value : undefined });
