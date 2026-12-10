@@ -53,6 +53,14 @@ a.pill:hover{filter:brightness(1.25)}
 .mesg{margin:0 0 4px}.mesg>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;padding:10px 2px 8px;border-top:1px solid var(--ln)}.mesg>summary::-webkit-details-marker{display:none}
 .mesg>summary b{font:400 24px/1 'Bebas Neue';letter-spacing:.03em;text-transform:uppercase}.mesg>summary span{color:var(--mu);font-size:13px}.mesg>summary i{margin-left:auto;color:var(--dim);font-style:normal;font-size:12px;transition:transform .2s}.mesg[open]>summary i{transform:rotate(90deg)}
 .mesg.atr>summary b{color:var(--bad)}.fila .d.bad{color:var(--bad)}.fila .d.warn{color:var(--warn)}
+.ii{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid #555;background:transparent;color:var(--mu);font:italic 700 11px/1 Georgia,serif;cursor:help;padding:0;margin-left:6px;vertical-align:middle;flex:none;text-transform:none;letter-spacing:0}
+.ii:hover,.ii.on{border-color:var(--y);color:var(--y)}
+#tipbox{position:fixed;z-index:200;max-width:300px;background:#1d1d1d;border:1px solid #3a3a3a;border-left:3px solid var(--y);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;color:#e8e8e8;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;text-transform:none;letter-spacing:0;font-weight:400}
+#tipbox.ver{display:block}
+.como{background:var(--c1);border:1px solid var(--ln);border-left:3px solid var(--y);border-radius:var(--r);margin:0 0 16px}
+.como>summary{list-style:none;cursor:pointer;padding:12px 16px;font-weight:600;display:flex;align-items:center;gap:8px}.como>summary::-webkit-details-marker{display:none}
+.como>summary i{margin-left:auto;color:var(--mu);font-style:normal;font-weight:400;font-size:12.5px}.como[open]>summary i:after{content:'cerrar'}.como:not([open])>summary i:after{content:'abrir'}
+.como .in{padding:0 16px 14px;font-size:13.5px;color:#cfcfcf}.como ol{margin:0;padding-left:20px}.como li{margin:0 0 7px}.como b{color:var(--tx)}.como h4{margin:12px 0 6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
 .nota{background:var(--c1);border:1px solid var(--ln);border-left:3px solid var(--y);border-radius:var(--r);padding:12px 16px;margin-top:20px;font-size:13.5px;color:#cfcfcf}.nota b{color:var(--tx)}.nota ul{margin:6px 0 0;padding-left:18px}.nota li{margin:3px 0}
 .gate{max-width:380px;margin:40px auto;display:flex;flex-direction:column;gap:12px}
 .gate input{background:var(--c1);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}
@@ -146,6 +154,43 @@ a.pill:hover{filter:brightness(1.25)}
     guardar(r); pintar(); return r;
   }
 
+  /* ---------- ayudas: la "i" (hover en compu, toque en el celu) ---------- */
+  const ii = t => '<button type="button" class="ii" data-i="' + esc(t) + '" aria-label="Qué es esto">i</button>';
+  (() => {
+    const box = document.createElement('div'); box.id = 'tipbox'; document.body.appendChild(box);
+    let fija = null; const hover = matchMedia('(hover:hover)').matches;
+    const mostrar = b => { box.textContent = b.dataset.i; box.classList.add('ver'); const r = b.getBoundingClientRect(), w = Math.min(300, innerWidth - 20); box.style.maxWidth = w + 'px';
+      const bw = box.offsetWidth, bh = box.offsetHeight; let x = Math.min(Math.max(10, r.left + r.width / 2 - bw / 2), innerWidth - bw - 10), y = r.bottom + 8; if (y + bh > innerHeight - 10) y = Math.max(10, r.top - bh - 8);
+      box.style.left = x + 'px'; box.style.top = y + 'px'; };
+    const ocultar = () => { box.classList.remove('ver'); if (fija) fija.classList.remove('on'); fija = null; };
+    document.addEventListener('mouseover', e => { if (!hover || fija) return; const b = e.target.closest('[data-i]'); if (b) mostrar(b); });
+    document.addEventListener('mouseout', e => { if (!hover || fija) return; if (e.target.closest('[data-i]')) box.classList.remove('ver'); });
+    document.addEventListener('click', e => { const b = e.target.closest('[data-i]');
+      if (b) { e.preventDefault(); e.stopPropagation(); if (fija === b) return ocultar(); ocultar(); fija = b; b.classList.add('on'); mostrar(b); return; }
+      if (fija && !e.target.closest('#tipbox')) ocultar(); }, true);
+    addEventListener('scroll', () => { if (fija) ocultar(); else box.classList.remove('ver'); }, { passive: true });
+  })();
+  // "Cómo usar": arriba de todo, abierto la primera vez; después queda como lo dejaron
+  function comoUsar(P) {
+    const abierto = lsGet('vid:como') !== 'no';
+    const comun = '<li><b>Elegí el mes arriba.</b> Cada mes muestra lo que se cobra (número grande) y cuántos videos hay que entregar ("N a hacer"). Abajo aparece solo lo de ese mes.</li>' +
+      '<li><b>Para hacer:</b> salen solos de los tableros de Producción de Trello. El número grande es el <b>día de entrega: 2 días antes de que salga</b> (si cae sábado o domingo, el viernes anterior). <span style="color:var(--bad)">Rojo</span> = atrasado, <span style="color:var(--warn)">naranja</span> = hoy o mañana. Tiene el link al guion y a la tarjeta de Trello.</li>' +
+      '<li><b>Cuando lo terminás:</b> tocás <b>✓ Producido</b> y ponés el día en que quedó terminado. Ese día define en qué mes se cobra. El monto lo carga Joaquín.</li>' +
+      '<li><b>Producidos:</b> esperan que en Producción pasen la tarjeta a "Material listo para entregar". Cuando pasa, solo, queda en <b>Entregado · a cobrar</b>.</li>' +
+      '<li><b>Cuándo se cobra:</b> el pago va al <b>mes en que se produjo</b>, no al que entró ni al que se publica, y se paga el <b>último día hábil</b> de ese mes. Ej.: producido el 28/12 y publicado el 5/1, se paga el 31/12.</li>' +
+      '<li><b>Lo que no está en Trello</b> (fotos, pantalla, otra marca, un pedido suelto): <b>＋ Agregar</b>. Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer" con su fecha de entrega. Los extras los aprueba Joaquín.</li>' +
+      '<li><b>¿Te equivocaste?</b> Tocá <b>Editar</b> y "Volver a para hacer". Si ya está aprobado, avisale a Joaquín.</li>' +
+      '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>';
+    const proj = '<h4>Lo tuyo (project)</h4><ol>' +
+      '<li><b>Todos / Bauti / Lu:</b> ves lo de cada uno o todo junto. Cada filmmaker ve solo lo suyo.</li>' +
+      '<li><b>Montos:</b> los ponés vos desde <b>Editar</b> en cada video. Los que no tienen dicen "sin monto" en A cobrar.</li>' +
+      '<li><b>Extras:</b> los cargados a mano no pasan por Trello: los aprobás vos con <b>Aprobar</b>.</li>' +
+      '<li><b>Pagado:</b> cuando les pagás, tocás <b>Pagado</b> en cada uno (o desde Editar).</li>' +
+      '<li><b>Claves personales:</b> cada filmmaker crea la suya la primera vez que entra. Si se la olvida, tocás <b>borrar</b> y crea otra.</li></ol>';
+    return '<details class="como"' + (abierto ? ' open' : '') + ' id="como"><summary>📘 Cómo usar esta página<i></i></summary><div class="in"><ol>' + comun + '</ol>' + (P ? proj : '') +
+      '<p style="margin:10px 0 0;color:var(--mu)">En cada parte hay una <span class="ii" style="cursor:default">i</span>: pasá el mouse o tocala para ver qué es.</p></div></details>';
+  }
+
   /* ---------- vista ---------- */
   const nomMarca = x => { const m = (S.data.marcas || []).find(z => z.slug === x.marca); return m ? m.nombre : (x.mnombre || 'Otra marca'); };
   const nomPers = k => ((S.data.personas || []).find(p => p.clave === k) || { nombre: k }).nombre;
@@ -201,30 +246,26 @@ a.pill:hover{filter:brightness(1.25)}
       return G.map(g => { const open = true;
         return '<details class="mesg ' + g.cls + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.tit) + '</b><span>' + g.l.length + (g.l.length === 1 ? ' video' : ' videos') + (g.sub ? ' · ' + g.sub : '') + '</span><i>▶</i></summary>' + g.l.map(x => fila(x, 'hacer')).join('') + '</details>'; }).join('');
     };
-    const grupo = (tit, ayuda, A, tipo, vacio) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span></div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
+    const grupo = (tit, ayuda, A, tipo, vacio, info) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span>' + (info ? ii(info) : '') + '</div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
     app.innerHTML =
       '<div class="top"><div><div class="kick">Ideamia · Filmmakers</div><h1>Vi<b>deos</b></h1></div><div class="yo">' + esc(yo.nombre) + '<button id="salir">cambiar</button></div></div>' +
       '<p class="sub">' + (P ? 'Lo que produce cada filmmaker y lo que hay que pagarle.' : 'Tus videos: los que tenés para hacer (salen de Trello), los que ya produjiste y lo que vas a cobrar.') +
-      ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' +
+      ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' + comoUsar(P) +
       (P ? '<div class="ps" style="margin-bottom:12px"><button class="chip' + (!ver ? ' on' : '') + '" data-ver="">Todos</button>' + D.personas.map(p => '<button class="chip' + (ver === p.clave ? ' on' : '') + '" data-ver="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' : '') +
-      (P ? '<p class="sub" style="font-size:12.5px;margin:-4px 0 12px">Claves personales: ' + D.personas.map(p => esc(p.nombre) + ' ' + (p.pin ? '✓ <a href="#" data-pinb="' + esc(p.clave) + '">borrar</a>' : '<span style="color:var(--warn)">sin crear todavía</span>')).join(' · ') + '</p>' : '') +
-      '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· tocá un mes para ver qué hay que entregar y lo que se cobra</span></div>' +
+      (P ? '<p class="sub" style="font-size:12.5px;margin:-4px 0 12px">Claves personales' + ii('Cada filmmaker entra con la clave del equipo y además con una clave personal que crea la primera vez. Así nadie ve lo del otro. Si alguno se la olvida, tocá borrar y la crea de nuevo al entrar.') + ': ' + D.personas.map(p => esc(p.nombre) + ' ' + (p.pin ? '✓ <a href="#" data-pinb="' + esc(p.clave) + '">borrar</a>' : '<span style="color:var(--warn)">sin crear todavía</span>')).join(' · ') + '</p>' : '') +
+      '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· tocá un mes para ver qué hay que entregar y lo que se cobra</span>' + ii('Cada mes muestra arriba lo que se cobra ese mes (entregados y pagados, según el mes en que se produjo cada video) y abajo cuántos videos hay que entregar. El mes amarillo es el que estás viendo.') + '</div>' +
       '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); const h = cuentaH(m) + (m === mesHoy ? hacer.filter(x => !x.ent || x.ent < hoy).length : 0); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t || h ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b><small class="' + (h ? 'h' : '') + '">' + (h ? h + ' a hacer' : '·') + '</small></button>'; }).join('') + '</div>' +
-      '<div class="tot"><div><span>Para hacer</span><b>' + hacerMes.length + '</b><small>para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div>' +
-      '<div><span>Producidos</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
-      '<div class="cob"><span>A cobrar</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
-      '<div class="pag"><span>Pagado</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
-      '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button><span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
-      '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span><button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
-      grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.') +
-      grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.') +
-      grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.') +
-      '<div class="nota"><b>Cómo funciona</b><ul>' +
-      '<li>Los videos <b>para hacer</b> aparecen solos desde los tableros de Producción de tus marcas, con el link al guion, ordenados por mes y por el día en que hay que <b>entregarlos: 2 días antes de que salgan</b> (si cae fin de semana, el viernes anterior).</li>' +
-      '<li>Cuando lo terminás, tocás <b>✓ Producido</b> y ponés la fecha en que lo produjiste. El monto lo carga Joaquín.</li>' +
-      '<li>Cuando lo aprueban en Producción (pasa a "Material listo para entregar"), queda <b>Entregado · a cobrar</b> con el día de pago.</li>' +
-      '<li>El pago entra en el <b>mes en que lo produjiste</b>, aunque el video haya entrado antes o se publique después.</li>' +
-      '<li>Lo que no está en Trello (fotos, pantalla, otra marca, un pedido suelto) lo cargás con <b>＋ Agregar extra</b>.</li></ul></div>';
+      '<div class="tot"><div><span>Para hacer' + ii('Videos que hay que entregar en el mes elegido. En el mes de hoy también cuentan los atrasados y los que no tienen fecha.') + '</span><b>' + hacerMes.length + '</b><small>para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div>' +
+      '<div><span>Producidos' + ii('Los marcaste como producidos, pero en Producción todavía no pasaron la tarjeta a Material listo para entregar. Cuando la pasan, van solos a A cobrar.') + '</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
+      '<div class="cob"><span>A cobrar' + ii('Videos aprobados que se cobran este mes. Se pagan el último día hábil del mes en que se produjeron. Si dice sin monto, falta que Joaquín cargue cuánto es.') + '</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
+      '<div class="pag"><span>Pagado' + ii('Lo que Joaquín ya marcó como pagado de este mes.') + '</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
+      '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button>' + ii('Para lo que no está en Trello: fotos, pantalla, un video de otra marca o un pedido suelto. Si ya está hecho, poné la fecha de producción; si no, dejala vacía y queda en Para hacer.') + '<span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
+      '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span>' + ii('El número grande de cada video es el día en que hay que entregarlo: 2 días antes de que salga (si cae fin de semana, el viernes anterior). Rojo: atrasado. Naranja: hoy o mañana. Abajo dice cuándo sale.') + '<button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
+      grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.', 'Esperan que en Producción pasen la tarjeta a Material listo para entregar. Si te equivocaste, Editar y Volver a para hacer.') +
+      grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.', 'Aprobados: se pagan el último día hábil del mes en que se produjeron. Si quedó alguno de un mes anterior sin pagar, aparece en el mes de hoy.') +
+      grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.', 'Lo que ya se pagó de este mes, con el día en que se marcó como pagado.') +
+      '';
+    app.querySelector('#como').ontoggle = e => lsSet('vid:como', e.target.open ? 'si' : 'no');
     app.querySelector('#salir').onclick = () => { S.data = null; S.persona = ''; gate(''); };
     app.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { S.ver = b.dataset.ver; lsSet('vid:ver', S.ver); pintar(); });
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
@@ -243,7 +284,7 @@ a.pill:hover{filter:brightness(1.25)}
   function modal(html) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="mb">' + html + '</div>'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); return m; }
   function producido(x) {
     const m = modal('<h3>✓ Producido</h3><p class="q">' + esc(x.titulo) + ' · ' + esc(nomMarca(x)) + '</p>' +
-      '<div class="two"><label class="field">¿Qué día lo produjiste?<input id="f" type="date" value="' + S.data.hoy + '"></label>' +
+      '<div class="two"><label class="field">¿Qué día lo produjiste?' + ii('El día en que quedó terminado. Define el mes en que se cobra, aunque se publique después.') + '<input id="f" type="date" value="' + S.data.hoy + '"></label>' +
       (S.data.esProj ? '<label class="field">Monto<input id="mo" inputmode="numeric" placeholder="$ 50.000"></label>' : '<label class="field">Monto<input id="mo" disabled placeholder="Lo pone Joaquín"></label>') + '</div>' +
       '<label class="field">Nota (opcional)<input id="ob" maxlength="300"></label>' +
       '<p class="q" id="ms"></p><div class="err" id="er"></div><div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
