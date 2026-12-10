@@ -127,10 +127,24 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
   async function enviar(body) {
     const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'calPlan', k: clave(), persona: S.persona, marca: S.marca }, body)) }).then(r => r.json());
     if (r.error) throw new Error(r.mensaje || r.error);
-    const o = S.data.anual.marcas[S.marca] = S.data.anual.marcas[S.marca] || { items: [] };
-    o.plan = r.plan || o.plan; if (r.pendBorrar != null) o.pendBorrar = r.pendBorrar; lsSet('cal:cache:' + S.persona, JSON.stringify(S.data));
+    const mk = body.marca || S.marca, o = S.data.anual.marcas[mk] = S.data.anual.marcas[mk] || { items: [] };
+    if (!S.enCola) { o.plan = r.plan || o.plan; if (r.pendBorrar != null) o.pendBorrar = r.pendBorrar; }   // con cambios en cola no se pisa lo que ya se ve
+    lsSet('cal:cache:' + S.persona, JSON.stringify(S.data));
     return r;
   }
+
+  // 10/12 (Rama: "tarda demasiado"): guardar y borrar cierran al instante y se mandan en fila, de a uno, en segundo plano
+  function enCola(body, txt) {
+    body.marca = S.marca;   // la marca de ahora, aunque después cambien de marca antes de que salga
+    S.enCola = (S.enCola || 0) + 1; marcarCola();
+    S.cola = (S.cola || Promise.resolve()).then(async () => {
+      try { S.enCola--; await enviar(body); } catch (e) { toast('No se guardó ' + txt + ': ' + e.message); S.colaError = true; }
+      marcarCola();
+      if (!S.enCola) { if (S.colaError) { S.colaError = false; cargar(); } else pintar(); }
+    });
+    return S.cola;
+  }
+  function marcarCola() { const el = document.querySelector('[data-cola]'); if (el) el.textContent = S.enCola ? 'Guardando ' + S.enCola + '…' : ''; }
 
   /* ---------- vista ---------- */
   function pintar() {
@@ -153,7 +167,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     // 10/12 (Rama): se guarda solo en el panel y después se pasa todo junto a Trello
     const pend = P.filter(x => (!x.trello || x.pendTrello) && !x.borrador).length + (o.pendBorrar || 0), borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
     const barra = '<div class="barra"><button class="btn y" data-ed="">＋ Agregar fecha</button>' + (docSin ? '<button class="btn" data-imp>Traer ' + docSin + ' del documento</button>' : '') +
-      (pend ? '<button class="btn y" data-tr>⇪ Pasar ' + pend + (pend === 1 ? ' cambio' : ' cambios') + ' a Trello</button>' : '') + '<button class="btn" data-pdf>📅 Exportar almanaque (PDF)</button>' + '<span class="res">' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
+      (pend ? '<button class="btn y" data-tr>⇪ Pasar ' + pend + (pend === 1 ? ' cambio' : ' cambios') + ' a Trello</button>' : '') + '<button class="btn" data-pdf>📅 Exportar almanaque (PDF)</button>' + '<span class="res"><b data-cola style="color:var(--y);font-weight:600;margin-right:8px">' + (S.enCola ? 'Guardando ' + S.enCola + '…' : '') + '</b>' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
     // próximos brainstormings de la marca (lo que se viene en los próximos 60 días)
     const hy = ymd(H), lim = ymd(new Date(H.getTime() + 60 * 864e5));
     const bs = P.filter(x => x.brain && x.brainFecha >= hy && x.brainFecha <= lim).sort((a, b) => a.brainFecha.localeCompare(b.brainFecha));
@@ -165,7 +179,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     const SUG = window.calSugerencias ? window.calSugerencias(S.marca, nom(S.marca), H, ocupado) : [], LS = SUG.filter(x => x.mes === S.mes);
     const filaS = x => '<div class="fila sug"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill">Idea · N' + x.nivel + '</span></div><div class="txt">' + esc(x.que) + '</div></div><button class="btn sm" data-sug="' + SUG.indexOf(x) + '">Planificar</button></div>';
     const filaP = x => {
-      const est = x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.pendTrello && x.trello ? '<span class="pill warn">Cambios sin pasar a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill warn">Sin pasar a Trello</span>';
+      const est = x.guardando ? '<span class="pill">Guardando…</span>' : x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.pendTrello && x.trello ? '<span class="pill warn">Cambios sin pasar a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill warn">Sin pasar a Trello</span>';
       return '<div class="fila"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + NIV[x.nivel][1] + '">N' + x.nivel + ' · ' + NIV[x.nivel][0] + '</span>' +
         (x.brain ? '<span class="pill y">🧠 Brainstorming ' + dm(x.brainFecha) + '</span>' : '<span class="pill">Sin brainstorming</span>') + est + '</div>' +
         (x.que ? '<div class="txt"><b>Qué:</b> ' + esc(x.que) + '</div>' : '') + (x.como ? '<div class="txt"><b>Cómo:</b> ' + esc(x.como) + '</div>' : (x.borrador ? '' : '<div class="txt falta">Falta el cómo</div>')) +
@@ -199,7 +213,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       let an = H.getFullYear(); if (new Date(an, mes, dia, 23) < H) an++; const f = an + '-' + dd(mes + 1) + '-' + dd(dia);
       editar('', { fecha: f, nombre: it.nombre, nivel: it.nivel || 3, que: it.accion || '', brain: it.nivel === 1, brainFecha: it.nivel === 1 ? brainDef(f) : '' });
     });
-    const op = (sel, opn, txt) => { const b = app.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; toast(txt + '…'); try { const r = await enviar({ op: opn }); pintar(); toast((r.avisos || []).join(' ') || '✓ Listo'); } catch (e) { b.disabled = false; toast('No se pudo: ' + e.message); } }; };
+    const op = (sel, opn, txt) => { const b = app.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; toast(txt + '…'); try { await S.cola; const r = await enviar({ op: opn }); pintar(); toast((r.avisos || []).join(' ') || '✓ Listo'); } catch (e) { b.disabled = false; toast('No se pudo: ' + e.message); } }; };
     op('[data-imp]', 'importar', 'Trayendo las fechas del documento'); op('[data-tr]', 'trello', 'Pasando todo a Trello (puede tardar un poco)');
     app.querySelector('[data-salir]').onclick = () => { S.persona = ''; S.data = null; gate(''); };
     app.querySelector('[data-pdf]').onclick = () => opcionesPdf(nom(S.marca), o);
@@ -276,6 +290,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
   /* ---------- cargar o editar una fecha ---------- */
   function editar(id, base) {
     const o = S.data.anual.marcas[S.marca] || {}, x = (o.plan || []).find(y => y.id === id) || Object.assign({ nivel: 3, brain: false }, base || {});
+    if (x.guardando) return toast('Se está guardando, esperá un segundo y volvé a tocar Editar');
     const nomM = (S.data.marcas.find(m => m.slug === S.marca) || {}).nombre || S.marca;
     const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="mb"><h3>' + (x.id ? 'Editar fecha' : 'Agregar fecha') + ' · ' + esc(nomM) + '</h3>' +
@@ -295,18 +310,23 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     $('#cBF').oninput = () => { bfTocada = true; };
     $('#cF').oninput = () => { if (!bfTocada && $('#cF').value) $('#cBF').value = brainDef($('#cF').value); };
     $('#cB').onchange = () => { const si = $('#cB').value === 'si'; $('#cBw').style.display = si ? '' : 'none'; if (si && !$('#cBF').value && $('#cF').value) $('#cBF').value = brainDef($('#cF').value); };
-    $('[data-ok]').onclick = async () => {
-      const b = $('[data-ok]'), brain = $('#cB').value === 'si'; b.disabled = true; b.textContent = 'Guardando…'; $('.err').textContent = '';
-      try {
-        const r = await enviar({ op: 'guardar', soloPanel: true, item: { id: x.id || '', fecha: $('#cF').value, nivel: $('#cN').value, nombre: $('#cT').value, que: $('#cQ').value, como: $('#cC').value, brain: brain, brainFecha: brain ? $('#cBF').value : '' } });
-        cerrar(); const f = $('#cF').value; if (f) S.mes = Number(f.slice(5, 7)) - 1; pintar(); toast((r.avisos && r.avisos[0]) || '✓ Guardada. Cuando termines, tocá "Pasar a Trello"');
-      } catch (e) { $('.err').textContent = e.message; b.disabled = false; b.textContent = 'Reintentar'; }
+    $('[data-ok]').onclick = () => {
+      const brain = $('#cB').value === 'si', it = { id: x.id || '', fecha: $('#cF').value, nivel: Number($('#cN').value), nombre: $('#cT').value.trim(), que: $('#cQ').value.trim(), como: $('#cC').value.trim(), brain: brain, brainFecha: brain ? $('#cBF').value : '' };
+      // lo mismo que revisa el servidor, para avisar acá y no después
+      const mal = !/^\d{4}-\d{2}-\d{2}$/.test(it.fecha) ? 'Falta la fecha' : !it.nombre ? 'Falta el nombre de la fecha' : !(it.nivel >= 1 && it.nivel <= 4) ? 'Elegí el nivel' : brain && it.brainFecha && it.brainFecha >= it.fecha ? 'El brainstorming tiene que ser antes de la fecha' : '';
+      if (mal) return $('.err').textContent = mal;
+      const o2 = S.data.anual.marcas[S.marca] = S.data.anual.marcas[S.marca] || { items: [] }, P2 = o2.plan = o2.plan || [];
+      if (x.id) { const y = P2.find(z => z.id === x.id); if (y) Object.assign(y, it, { pendTrello: true, borrador: false, errorTrello: '' }); }
+      else { it.id = 'tmp' + Date.now(); it.guardando = true; it.pendTrello = true; P2.push(it); P2.sort((a, c) => a.fecha.localeCompare(c.fecha)); }
+      cerrar(); S.mes = Number(it.fecha.slice(5, 7)) - 1; pintar(); toast('✓ Guardada. Cuando termines, tocá "Pasar a Trello"');
+      enCola({ op: 'guardar', soloPanel: true, item: Object.assign({}, it, { id: x.id || '' }) }, '"' + it.nombre + '"');
     };
     const bb = $('[data-borrar]');
     if (bb) bb.onclick = async () => {
       if (!confirm('¿Borrar "' + x.nombre + '" del plan?' + (x.efemPropia || x.brainCard ? ' Las tarjetas que creó en Trello se archivan cuando toques "Pasar a Trello".' : ''))) return;
-      bb.disabled = true;
-      try { await enviar({ op: 'borrar', soloPanel: true, id: x.id }); cerrar(); pintar(); toast('Borrada del plan'); } catch (e) { bb.disabled = false; $('.err').textContent = e.message; }
+      const o2 = S.data.anual.marcas[S.marca]; o2.plan = (o2.plan || []).filter(z => z.id !== x.id); if (x.efemPropia || x.brainCard) o2.pendBorrar = (o2.pendBorrar || 0) + 1;
+      cerrar(); pintar(); toast('Borrada del plan');
+      enCola({ op: 'borrar', soloPanel: true, id: x.id }, 'el borrado de "' + x.nombre + '"');
     };
     $('#cT').focus();
   }
