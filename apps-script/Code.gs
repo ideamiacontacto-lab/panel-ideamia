@@ -3792,6 +3792,7 @@ function calPlan_(b, quien) {
   const lock = LockService.getDocumentLock(); lock.waitLock(20000);   // 10/12: no el del script, que lo tiene tomado la actualización de Trello varios minutos (guardar tardaba 20 s)
   try {
     const g = calPlanLeer_(), M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
+    const res = () => ({ ok: true, plan: M.items.filter(y => !y.borrar), pendBorrar: M.items.filter(y => y.borrar).length, avisos: avisos });   // sin volver a leer Drive
     const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); P.setProperty('CALPLAN_VER', String(Date.now())); };
     if (b.op === 'guardar') {
       const datos = calLimpiar_(b.item), id = String((b.item || {}).id || '');
@@ -3800,7 +3801,7 @@ function calPlan_(b, quien) {
       if (!x) { x = { id: 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), creada: new Date().toISOString(), por: quien }; M.items.push(x); }
       Object.assign(x, datos, { editada: new Date().toISOString(), editadaPor: quien });
       // 10/12/2026 (Rama): desde la web Calendario se guarda solo en el panel (rápido) y después "Pasar a Trello" manda todo junto
-      if (b.soloPanel) { delete x.borrador; delete x.errorTrello; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, ''); return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos }; }
+      if (b.soloPanel) { delete x.borrador; delete x.errorTrello; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, ''); return res(); }
       guardar();   // primero queda guardado en el panel; después va a Trello
       try { calSync_(m.slug, x, cache); } catch (e) { x.trello = false; x.errorTrello = e.message; avisos.push('Quedó guardada en el panel pero no llegó a Trello: ' + e.message); }
       if (x.trello) delete x.errorTrello;
@@ -3808,7 +3809,7 @@ function calPlan_(b, quien) {
       registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, '');
     } else if (b.op === 'borrar') {
       const x = M.items.filter(y => y.id === String(b.id || ''))[0]; if (!x) return { error: 'datos', mensaje: 'Esa fecha ya no está' };
-      if (b.soloPanel && (x.brainCard || (x.efemCard && x.efemPropia))) { x.borrar = true; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'borrada', x.fecha + ' ' + x.nombre, ''); return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos }; }
+      if (b.soloPanel && (x.brainCard || (x.efemCard && x.efemPropia))) { x.borrar = true; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'borrada', x.fecha + ' ' + x.nombre, ''); return res(); }
       if (x.brainCard) try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {}
       if (x.efemCard && x.efemPropia) try { trello_('/cards/' + x.efemCard, { closed: 'true' }, 'put'); } catch (e) {}
       M.items = M.items.filter(y => y !== x); guardar();
@@ -3839,7 +3840,7 @@ function calPlan_(b, quien) {
       });
       guardar(); avisos.push(ok + ' pasadas a Trello' + (bor ? ', ' + bor + ' borradas' : '') + (mal ? ', ' + mal + ' con error' : '') + (falta ? '. Quedan ' + falta + ': tocá de nuevo "Pasar a Trello"' : '') + '.');
     } else return { error: 'datos', mensaje: 'Operación desconocida' };
-    return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos };
+    return res();
   } finally { lock.releaseLock(); }
 }
 function restarHabiles_(d, n) { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() - 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x; }
