@@ -3543,9 +3543,9 @@ function anualSalida_(datos, misMarcas, hoy, snap) {
   const out = {};
   misMarcas.forEach(m => {
     const o = ((datos || {}).marcas || {})[m.slug] || {}, cu = cumplesMarca_(snap, m.slug);
-    const plan = calPlanMarca_(m.slug);   // plan de acción cargado en el panel (8/12/2026)
+    const plan = calPlanMarca_(m.slug), pendBorrar = calPendBorrar_(m.slug);   // plan de acción cargado en el panel (8/12/2026)
     if (!o.items && !cu.items.length && !plan.length) return;
-    out[m.slug] = { items: (o.items || []).concat(cu.items), plan: plan, nota: o.nota || '', url: (o.cal && o.cal.url) || '', okr: (o.okr && o.okr.url) || '', cumples: cu.url, metas: o.txtOkr ? okrParse_(o.txtOkr, hoy.getMonth()) : [] };
+    out[m.slug] = { items: (o.items || []).concat(cu.items), plan: plan, pendBorrar: pendBorrar, nota: o.nota || '', url: (o.cal && o.cal.url) || '', okr: (o.okr && o.okr.url) || '', cumples: cu.url, metas: o.txtOkr ? okrParse_(o.txtOkr, hoy.getMonth()) : [] };
   });
   return { leido: (datos || {}).leido || null, marcas: out };
 }
@@ -3573,7 +3573,8 @@ function cumplesMarca_(snap, slug) {
 const CALPLAN_BRAIN_DIAS = 45;
 const CALPLAN_NIV = { 1: 'Campaña mayor', 2: 'Campaña especial', 3: 'Publicación o historias', 4: 'Mención eventual' };
 function calPlanLeer_() { const g = leerJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return g; }
-function calPlanMarca_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))); } catch (e) { return []; } }
+function calPlanMarca_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => !x.borrar).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))); } catch (e) { return []; } }
+function calPendBorrar_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => x.borrar).length; } catch (e) { return 0; } }
 function calFechaD_(ymd) { const p = String(ymd).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); }
 function calBrainFecha_(fecha) { const d = calFechaD_(fecha); d.setDate(d.getDate() - CALPLAN_BRAIN_DIAS); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd_(d); }
 const calDue_ = ymd => ymd + 'T15:00:00.000Z';   // mediodía en Argentina
@@ -3798,6 +3799,8 @@ function calPlan_(b, quien) {
       if (id && !x) return { error: 'datos', mensaje: 'Esa fecha ya no está (¿la borró alguien?). Recargá.' };
       if (!x) { x = { id: 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), creada: new Date().toISOString(), por: quien }; M.items.push(x); }
       Object.assign(x, datos, { editada: new Date().toISOString(), editadaPor: quien });
+      // 10/12/2026 (Rama): desde la web Calendario se guarda solo en el panel (rápido) y después "Pasar a Trello" manda todo junto
+      if (b.soloPanel) { delete x.borrador; delete x.errorTrello; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, ''); return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos }; }
       guardar();   // primero queda guardado en el panel; después va a Trello
       try { calSync_(m.slug, x, cache); } catch (e) { x.trello = false; x.errorTrello = e.message; avisos.push('Quedó guardada en el panel pero no llegó a Trello: ' + e.message); }
       if (x.trello) delete x.errorTrello;
@@ -3805,6 +3808,7 @@ function calPlan_(b, quien) {
       registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, '');
     } else if (b.op === 'borrar') {
       const x = M.items.filter(y => y.id === String(b.id || ''))[0]; if (!x) return { error: 'datos', mensaje: 'Esa fecha ya no está' };
+      if (b.soloPanel && (x.brainCard || (x.efemCard && x.efemPropia))) { x.borrar = true; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'borrada', x.fecha + ' ' + x.nombre, ''); return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos }; }
       if (x.brainCard) try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {}
       if (x.efemCard && x.efemPropia) try { trello_('/cards/' + x.efemCard, { closed: 'true' }, 'put'); } catch (e) {}
       M.items = M.items.filter(y => y !== x); guardar();
@@ -3821,11 +3825,21 @@ function calPlan_(b, quien) {
       guardar(); avisos.push(n ? n + ' fechas traídas del documento. Revisalas, completá el cómo y guardalas para que lleguen a Trello.' : 'No había fechas nuevas en el documento.');
     } else if (b.op === 'trello') {
       // manda a Trello todas las guardadas que todavía no llegaron (las traídas del documento quedan hasta que alguien las revise)
-      let ok = 0, mal = 0;
-      M.items.filter(y => !y.trello && !y.borrador).forEach(x => { try { calSync_(m.slug, x, cache); delete x.errorTrello; ok++; } catch (e) { x.errorTrello = e.message; mal++; } });
-      guardar(); avisos.push(ok + ' mandadas a Trello' + (mal ? ', ' + mal + ' con error' : '') + '.');
+      // también los cambios y los borrados que se guardaron solo en el panel (pendTrello / borrar)
+      let ok = 0, mal = 0, bor = 0, falta = 0; const t0 = Date.now();
+      M.items.filter(y => y.borrar || ((!y.trello || y.pendTrello) && !y.borrador)).forEach(x => {
+        if (Date.now() - t0 > 240000) { falta++; return; }   // que no se pase del límite de Apps Script: lo que queda sale en el próximo clic
+        try {
+          if (x.borrar) {
+            if (x.brainCard) try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {}
+            if (x.efemCard && x.efemPropia) try { trello_('/cards/' + x.efemCard, { closed: 'true' }, 'put'); } catch (e) {}
+            M.items = M.items.filter(y => y !== x); bor++;
+          } else { calSync_(m.slug, x, cache); delete x.errorTrello; delete x.pendTrello; ok++; }
+        } catch (e) { x.errorTrello = e.message; mal++; }
+      });
+      guardar(); avisos.push(ok + ' pasadas a Trello' + (bor ? ', ' + bor + ' borradas' : '') + (mal ? ', ' + mal + ' con error' : '') + (falta ? '. Quedan ' + falta + ': tocá de nuevo "Pasar a Trello"' : '') + '.');
     } else return { error: 'datos', mensaje: 'Operación desconocida' };
-    return { ok: true, plan: calPlanMarca_(m.slug), avisos: avisos };
+    return { ok: true, plan: calPlanMarca_(m.slug), pendBorrar: calPendBorrar_(m.slug), avisos: avisos };
   } finally { lock.releaseLock(); }
 }
 function restarHabiles_(d, n) { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() - 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x; }

@@ -1915,7 +1915,7 @@
     const cuenta = (x, mm) => (x.plan || []).filter(y => mesDe(y) === mm).length + (x.items || []).filter(y => y.mes === mm && !(x.plan || []).some(z => mesDe(z) === y.mes && diaDe(z) === y.dia)).length;
     const tabs = '<div class="gtabs an-tabs" role="tablist">' + slugs.map(s => { const x = A[s] || {}, c = (x.items || []).length + (x.plan || []).length, cm = c ? cuenta(x, mesHoy) : 0;
       return '<button role="tab" aria-selected="' + (s === sel) + '" class="gtab' + (s === sel ? ' on' : '') + '" data-anm="' + esc(s) + '"><i class="gtab-n"><span class="an-dot" style="background:' + color(s) + '"></span>' + (cm ? cm + ' este mes' : c ? '' : 'sin cargar') + '</i><span class="gtab-t">' + esc((marca(s) || {}).nombre || s) + '</span><b>' + (x.plan || []).length + '</b></button>'; }).join('') + '</div>';
-    const pend = P.filter(x => !x.trello && !x.borrador).length, borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
+    const pend = P.filter(x => (!x.trello || x.pendTrello) && !x.borrador).length + (o.pendBorrar || 0), borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
     const barra = '<div class="cp-barra"><button class="btn y" data-cp-ed="">＋ Agregar fecha</button>' +
       (docSin ? '<button class="btn ghost" data-cp-imp>Traer ' + docSin + ' del documento</button>' : '') +
       (pend ? '<button class="btn ghost" data-cp-tr>Mandar ' + pend + ' a Trello</button>' : '') +
@@ -1974,7 +1974,7 @@
   async function calPlanOp(op, txt) {
     const SD = S.data || S.proj || {}, slug = S.anSel; if (!slug) return;
     toast(txt + '…');
-    try { const r = await post({ action: 'calPlan', op: op, marca: slug }); const A = ((SD.anual = SD.anual || { marcas: {} }).marcas = SD.anual.marcas || {}); A[slug] = A[slug] || { items: [] }; if (!DEMO) A[slug].plan = r.plan || A[slug].plan; render(); toast((r.avisos || []).join(' ') || '✓ Listo'); }
+    try { const r = await post({ action: 'calPlan', op: op, marca: slug }); const A = ((SD.anual = SD.anual || { marcas: {} }).marcas = SD.anual.marcas || {}); A[slug] = A[slug] || { items: [] }; if (!DEMO) { A[slug].plan = r.plan || A[slug].plan; A[slug].pendBorrar = r.pendBorrar || 0; } render(); toast((r.avisos || []).join(' ') || '✓ Listo'); }
     catch (e) { toast('No se pudo: ' + esc(e.message)); }
   }
 
