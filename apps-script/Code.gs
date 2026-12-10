@@ -3675,6 +3675,24 @@ function calLimpiar_(b) {
      Joaquín: "si el video se carga en noviembre pero él lo produce en diciembre, el pago entra para diciembre".
    · Extras a mano: otra marca, pedidos sueltos o cosas que no son video (fotos, pantalla). Esos los aprueba el project.
    · El project marca "Pagado". Archivo de Drive panel-ideamia-videos.json: { l: [items] }. */
+/* 10/12/2026 (Joaquín: "tienen la misma contraseña… que no puedan ver lo de uno y del otro"): en Videos cada filmmaker entra además
+   con una clave personal que crea la primera vez. Se guarda solo el hash (VID_PIN_<clave>). El project la borra con op pinBorrar y la vuelven a crear. */
+const vidPinHash_ = (clave, pin) => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'vid:' + clave + ':' + String(pin || ''), Utilities.Charset.UTF_8));
+function vidPin_(yo, pin) {
+  if (!yo || !/film|audiovis/i.test(yo.rol) || /project|direcc|creativ/i.test(yo.rol)) return null;
+  const h = P.getProperty('VID_PIN_' + yo.clave);
+  if (!h) return { error: 'pin_crear', mensaje: 'Creá tu clave personal' };
+  if (vidPinHash_(yo.clave, pin) === h) return null;
+  if (pin) Utilities.sleep(1500);   // que no se pueda adivinar probando
+  return { error: 'pin', mensaje: pin ? 'Clave personal incorrecta' : 'Poné tu clave personal' };
+}
+function vidPinCrear_(yo, pin) {
+  if (!yo || !/film|audiovis/i.test(yo.rol)) return { error: 'permiso', mensaje: 'Solo filmmakers' };
+  if (P.getProperty('VID_PIN_' + yo.clave)) return { error: 'pin', mensaje: 'Ya tenés una clave personal. Si te la olvidaste, pedile a Joaquín que la borre.' };
+  if (String(pin || '').length < 4) return { error: 'datos', mensaje: 'Que tenga por lo menos 4 caracteres' };
+  P.setProperty('VID_PIN_' + yo.clave, vidPinHash_(yo.clave, pin));
+  return { ok: true };
+}
 const VID_ARCH = ['VIDEOS_FILE_ID', 'panel-ideamia-videos.json'];
 const VID_DESDE = '2026-12-09';   // los aprobados en Trello desde este día se suman solos aunque nadie los haya marcado (lo anterior vino de la planilla)
 function vidLeer_() { const g = leerJsonSeguro_(VID_ARCH[0], VID_ARCH[1]); g.l = g.l || []; return g; }
@@ -3726,7 +3744,7 @@ function videosVista_(clave) {
     .filter(c => !(c.ourl && conCard['o:' + c.ourl]) && (conCard['o:' + (c.ourl || c.id)] = 1))
     .forEach(c => items.push({ id: 'c:' + c.id, quien: p.clave, card: c.id, marca: c.m[0], titulo: c.n, tipo: 'video', guion: c.ourl || '', trello: c.url, salida: c.salida ? ymd_(new Date(c.salida)) : '', etapa: c.etapa, virtual: true, estado: 'hacer' })));
   return { ok: true, hoy: ymd_(hoyAR_()), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, esProj: esProj,
-    personas: films.map(p => ({ clave: p.clave, nombre: p.nombre, marcas: p.f.reels })), marcas: cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })), items: items };
+    personas: films.map(p => ({ clave: p.clave, nombre: p.nombre, marcas: p.f.reels, pin: esProj ? !!P.getProperty('VID_PIN_' + p.clave) : undefined })), marcas: cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })), items: items };
 }
 /* POST action 'videos': op producido | guardar | deshacer | aprobar | pagado | borrar. Devuelve la vista de nuevo. */
 function videosAccion_(b, clave) {
@@ -6761,6 +6779,7 @@ function doGet(e) {
     if (q.action === 'videos') { // web "Videos" (9/12/2026): seguimiento de videos y pagos de los filmmakers
       const yo = catalogo_().equipo.filter(x => x.clave === norm_(q.p || ''))[0], esPr = !!yo && /project/i.test(yo.rol);
       if (!claveOk_(q.k, esPr)) return json_({ error: 'clave', mensaje: esPr ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
+      const pinV = vidPin_(yo, q.pin); if (pinV) return json_(pinV, q.cb);
       return json_(videosVista_(yo ? yo.clave : ''), q.cb);
     }
     if (q.action === 'calendario') { // web "Calendario" (8/12/2026): el plan anual de cada marca, aparte del panel (como Brainstormings)
@@ -6990,6 +7009,9 @@ function doPost__(e) {
       case 'videos': { // seguimiento de videos de los filmmakers (web Videos)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0];
         if (yo && /project/i.test(yo.rol) && !claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' });
+        if (b.op === 'pinCrear') return json_(vidPinCrear_(yo, b.pin));
+        if (b.op === 'pinBorrar') { if (!(yo && /project/i.test(yo.rol))) return json_({ error: 'permiso', mensaje: 'Eso lo hace Joaquín' }); P.deleteProperty('VID_PIN_' + norm_(b.quien || '')); return json_({ ok: true }); }
+        const pinV = vidPin_(yo, b.pin); if (pinV) return json_(pinV);
         try { return json_(videosAccion_(b, yo ? yo.clave : '')); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); }
       }
       case 'calPlan': try { return json_(calPlan_(b, quien)); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); } // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL

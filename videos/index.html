@@ -109,18 +109,39 @@ a.pill:hover{filter:brightness(1.25)}
     const ent = () => { const v = k.value.trim(); if (!v) return toast('Poné la clave'); if (S.persona === 'project') S.pkey = v; else { S.key = v; lsSet('ideamia:clave', v); } lsSet('ideamia:persona', S.persona); cargar(); };
     app.querySelector('#ent').onclick = ent; k.onkeydown = e => { if (e.key === 'Enter') ent(); };
   }
+  // 10/12 (Joaquín): Bauti y Lu usan la misma clave del equipo; para ver sus videos y montos cada uno tiene además una clave personal
+  function pinForm(crear, msg) {
+    const nom = (S.equipo.find(p => p.clave === S.persona) || {}).nombre || S.persona;
+    app.innerHTML = '<div class="gate"><div class="kick">Ideamia</div><h1>Vi<b>deos</b></h1><p class="sub">' + esc(nom) + ', ' + (crear ? 'creá tu <b>clave personal</b>. Es solo tuya: con ella nadie más del equipo ve tus videos ni lo que cobrás. Anotala, la vas a usar cada vez que entres desde otra compu.' : esc(msg || 'poné tu clave personal')) + '</p>' +
+      '<input id="pn" type="password" placeholder="' + (crear ? 'Clave personal nueva (4 o más)' : 'Clave personal') + '" autocomplete="' + (crear ? 'new-password' : 'current-password') + '">' + (crear ? '<input id="pn2" type="password" placeholder="Repetila" autocomplete="new-password">' : '') +
+      '<button class="btn y" id="pok">' + (crear ? 'Crear y entrar' : 'Entrar') + '</button><p class="sub" style="font-size:12.5px">' + (crear ? '' : '¿Te la olvidaste? Pedile a Joaquín que la borre y creás una nueva. ') + '<a href="#" id="otra">No soy ' + esc(nom) + '</a></p></div>';
+    const pn = app.querySelector('#pn'); pn.focus();
+    app.querySelector('#otra').onclick = e => { e.preventDefault(); S.persona = ''; gate(''); };
+    const ok = async () => {
+      const v = pn.value.trim(); if (v.length < 4) return toast('Que tenga por lo menos 4 caracteres');
+      if (crear) {
+        if (v !== app.querySelector('#pn2').value.trim()) return toast('No coinciden');
+        try { await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'videos', op: 'pinCrear', k: clave(), persona: S.persona, pin: v }) }).then(r => r.json()).then(r => { if (r.error) throw new Error(r.mensaje || r.error); }); }
+        catch (e) { return toast(e.message); }
+      }
+      lsSet('vid:pin:' + S.persona, v); cargar();
+    };
+    app.querySelector('#pok').onclick = ok; app.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') ok(); });
+  }
   async function cargar() {
     if (!S.persona || !clave()) return gate('');
-    if (!S.data) { const c = jget('vid:cache:' + S.persona); if (c && c.items) { S.data = c; pintar(); } }
+    const fm = (S.equipo || []).find(p => p.clave === S.persona);
+    if (!S.data && (lsGet('vid:pin:' + S.persona) || !(fm && /film|audiovis/i.test(fm.rol)))) { const c = jget('vid:cache:' + S.persona); if (c && c.items) { S.data = c; pintar(); } }
     try {
-      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'videos', k: clave(), p: S.persona }), { cache: 'no-store' }).then(r => r.json());
+      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'videos', k: clave(), p: S.persona, pin: lsGet('vid:pin:' + S.persona) || '' }), { cache: 'no-store' }).then(r => r.json());
+      if (r.error === 'pin' || r.error === 'pin_crear') { S.data = null; try { localStorage.removeItem('vid:cache:' + S.persona); localStorage.removeItem('vid:pin:' + S.persona); } catch (e) {} return pinForm(r.error === 'pin_crear', r.mensaje); }
       if (r.error) { S.data = null; return gate(r.mensaje || r.error); }
       guardar(r); pintar();
     } catch (e) { if (!S.data) app.innerHTML = '<div class="empty">No se pudo cargar: ' + esc(e.message) + '. Probá de nuevo en un rato.</div>'; }
   }
   function guardar(r) { S.data = r; lsSet('vid:cache:' + S.persona, JSON.stringify(r)); }
   async function enviar(body) {
-    const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'videos', k: clave(), persona: S.persona }, body)) }).then(r => r.json());
+    const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'videos', k: clave(), persona: S.persona, pin: lsGet('vid:pin:' + S.persona) || '' }, body)) }).then(r => r.json());
     if (r.error) throw new Error(r.mensaje || r.error);
     guardar(r); pintar(); return r;
   }
@@ -186,6 +207,7 @@ a.pill:hover{filter:brightness(1.25)}
       '<p class="sub">' + (P ? 'Lo que produce cada filmmaker y lo que hay que pagarle.' : 'Tus videos: los que tenés para hacer (salen de Trello), los que ya produjiste y lo que vas a cobrar.') +
       ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' +
       (P ? '<div class="ps" style="margin-bottom:12px"><button class="chip' + (!ver ? ' on' : '') + '" data-ver="">Todos</button>' + D.personas.map(p => '<button class="chip' + (ver === p.clave ? ' on' : '') + '" data-ver="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' : '') +
+      (P ? '<p class="sub" style="font-size:12.5px;margin:-4px 0 12px">Claves personales: ' + D.personas.map(p => esc(p.nombre) + ' ' + (p.pin ? '✓ <a href="#" data-pinb="' + esc(p.clave) + '">borrar</a>' : '<span style="color:var(--warn)">sin crear todavía</span>')).join(' · ') + '</p>' : '') +
       '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· tocá un mes para ver qué hay que entregar y lo que se cobra</span></div>' +
       '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); const h = cuentaH(m) + (m === mesHoy ? hacer.filter(x => !x.ent || x.ent < hoy).length : 0); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t || h ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b><small class="' + (h ? 'h' : '') + '">' + (h ? h + ' a hacer' : '·') + '</small></button>'; }).join('') + '</div>' +
       '<div class="tot"><div><span>Para hacer</span><b>' + hacerMes.length + '</b><small>para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div>' +
@@ -208,6 +230,7 @@ a.pill:hover{filter:brightness(1.25)}
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
     app.querySelector('#extra').onclick = () => editar(null);
+    app.querySelectorAll('[data-pinb]').forEach(a => a.onclick = async e => { e.preventDefault(); const k = a.dataset.pinb; if (!confirm('¿Borrar la clave personal de ' + nomPers(k) + '? La próxima vez que entre va a crear una nueva.')) return; try { await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'videos', op: 'pinBorrar', quien: k, k: clave(), persona: S.persona }) }).then(r => r.json()).then(r => { if (r.error) throw new Error(r.mensaje || r.error); }); toast('Listo: la crea de nuevo al entrar'); cargar(); } catch (er) { toast(er.message); } });
     if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null);
     const it = id => D.items.find(x => x.id === id);
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
