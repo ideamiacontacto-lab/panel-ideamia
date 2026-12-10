@@ -3789,7 +3789,7 @@ function calPlan_(b, quien) {
   const yo = cat.equipo.filter(x => x.clave === norm_(quien))[0], esProj = !!(yo && /project/i.test(yo.rol) && claveOk_(b.k, true));
   if (!m) return { error: 'datos', mensaje: 'Falta la marca' };
   if (!esProj && !(yo && (m.sm === yo.clave || /direcci|creativ/i.test(yo.rol)))) return { error: 'permiso', mensaje: 'Esa marca no es tuya' };
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000);   // 10/12: no el del script, que lo tiene tomado la actualización de Trello varios minutos (guardar tardaba 20 s)
   try {
     const g = calPlanLeer_(), M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
     const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); P.setProperty('CALPLAN_VER', String(Date.now())); };
