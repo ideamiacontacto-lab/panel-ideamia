@@ -45,6 +45,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 .meses button{background:var(--c1);border:0;border-left:1px solid var(--ln);padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .meses button:first-child{border-left:0}.meses span{font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
 .meses b{font:400 22px/1 'Bebas Neue'}.meses .vacio b{color:var(--dim)}.meses .on{background:var(--y)}.meses .on span,.meses .on b{color:#0A0A0A}
+.vpend{margin-left:10px;background:none;border:1px solid var(--y);color:var(--y);border-radius:999px;padding:4px 12px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;vertical-align:middle}.vpend:hover,.vpend.on{background:var(--y);color:#000}
 .mtit{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}.mtit b{font:400 34px/1 'Bebas Neue';text-transform:uppercase}.mtit small{color:var(--mu)}
 .fila{display:flex;gap:14px;align-items:flex-start;background:var(--c1);border:1px solid var(--ln);border-radius:var(--r);padding:14px 16px;margin-bottom:8px}
 .fila .d{font:400 26px/1 'Bebas Neue';color:var(--y);width:54px;flex:none;padding-top:2px}.fila .t{flex:1;min-width:0}
@@ -197,7 +198,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     const marcasH = '<div class="paso">1 · Elegí la marca</div><div class="marcas">' + D.marcas.map((m, i) => { const v = avance(A[m.slug] || {});
       const txt = !v.ok && !v.bo ? (v.falta ? 'Sin empezar · ' + v.falta + ' fechas por planificar' : 'Sin fechas todavía') : !v.ok ? v.bo + ' importadas, sin revisar' : v.ok + (v.ok === 1 ? ' planificada' : ' planificadas') + (v.falta ? ' · faltan ' + v.falta + ' (' + [v.bo ? v.bo + ' por revisar' : '', v.falta - v.bo ? (v.falta - v.bo) + ' del documento' : ''].filter(Boolean).join(' + ') + ')' : ' · completo ✓');
       return '<button class="mc' + (m.slug === S.marca ? ' on' : '') + '" data-m="' + esc(m.slug) + '"><span class="h"><span class="dot" style="background:' + PALETA[i % PALETA.length] + '"></span><span class="n">' + esc(m.nombre) + '</span></span><span class="s">' + txt + '</span><span class="bar"><i style="width:' + v.pct + '%"></i></span></button>'; }).join('') + '</div>' +
-      '<div class="paso">2 · Planificá mes por mes</div><div class="sel"><b>' + esc(nom(S.marca)) + '</b><span>' + (() => { const v = avance(o); return v.ok + ' planificadas' + (v.bo ? ' · ' + v.bo + ' traídas del documento, por revisar (completalas y guardalas)' : '') + (v.falta - v.bo ? ' · ' + (v.falta - v.bo) + ' del documento sin traer todavía' : ''); })() + '</span></div>';
+      '<div class="paso">2 · Planificá mes por mes</div><div class="sel"><b>' + esc(nom(S.marca)) + '</b><span>' + (() => { const v = avance(o); return v.ok + ' planificadas' + (v.bo ? ' · ' + v.bo + ' traídas del documento, por revisar (completalas y guardalas)' : '') + (v.falta - v.bo ? ' · ' + (v.falta - v.bo) + ' del documento sin traer todavía' : '') + (v.falta ? '<button class="vpend' + (S.verPend ? ' on' : '') + '" data-vpend>' + (S.verPend ? '← Volver a los meses' : 'Ver las ' + v.falta + ' pendientes') + '</button>' : ''); })() + '</span></div>';
     // 10/12 (Rama): se guarda solo en el panel y después se pasa todo junto a Trello
     const pend = P.filter(x => (!x.trello || x.pendTrello) && !x.borrador).length + (o.pendBorrar || 0), borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
     const barra = '<div class="barra"><button class="btn y" data-ed="">＋ Agregar fecha</button>' + (docSin ? '<button class="btn" data-imp>Traer ' + docSin + ' del documento</button>' : '') +
@@ -220,17 +221,28 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
         ((x.efemUrl || x.brainUrl) ? '<div class="lk">' + (x.efemUrl ? '<a href="' + esc(x.efemUrl) + '" target="_blank" rel="noopener">Efemérides ↗</a>' : '') + (x.brainUrl ? ' · <a href="' + esc(x.brainUrl) + '" target="_blank" rel="noopener">Brainstorming ↗</a>' : '') + '</div>' : '') +
         '</div><button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button></div>';
     };
-    const filaD = x => '<div class="fila doc"><div class="d">' + dd(x.dia) + '/' + dd(S.mes + 1) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span></div>' +
+    const filaD = x => '<div class="fila doc"><div class="d">' + dd(x.dia) + '/' + dd(x.mes + 1) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + (NIV[x.nivel] || NIV[4])[1] + '">' + (NIV[x.nivel] || NIV[4])[0] + '</span><span class="pill">Del documento</span></div>' +
       (x.accion ? '<div class="txt">' + esc(x.accion) + '</div>' : '') + '</div>' + (x.nivel >= 1 && x.nivel <= 4 ? '<button class="btn sm" data-doc="' + x.mes + '|' + x.dia + '">Planificar</button>' : '') + '</div>';
+    // 10/12 (Joaquín): ver todas las pendientes juntas (por revisar + del documento sin traer), por mes desde hoy
+    const PB = P.filter(x => x.borrador), PD = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x));
+    if (S.verPend && !PB.length && !PD.length) S.verPend = false;
+    const pendH = () => { const orden = m => (m - mesHoy + 12) % 12;
+      const ms = [...new Set(PB.map(mesDe).concat(PD.map(x => x.mes)))].sort((a, b) => orden(a) - orden(b));
+      return '<div class="mtit"><b>Pendientes</b><small>' + (PB.length + PD.length) + ' en total · ' + PB.length + ' por revisar · ' + PD.length + ' del documento sin traer</small></div>' +
+        '<p class="ayuda" style="margin:0 0 6px">Las <b>por revisar</b> ya están en el plan: tocá Editar, completá el cómo y guardá. Las <b>del documento</b> todavía no: tocá Planificar.</p>' +
+        ms.map(mm => { const b = PB.filter(x => mesDe(x) === mm).sort((a, c) => diaDe(a) - diaDe(c)), d = PD.filter(x => x.mes === mm).sort((a, c) => a.dia - c.dia);
+          return '<div class="grupo">' + MES[mm] + ' <span>· ' + (b.length + d.length) + '</span></div>' + b.map(filaP).join('') + d.map(filaD).join(''); }).join(''); };
     app.innerHTML = '<div class="top"><div><div class="kick">Ideamia · social media</div><h1>Calen<b>dario</b></h1></div><div class="yo">' + esc((D.yo || {}).nombre || S.persona) + '<button data-salir>cambiar</button></div></div>' +
       '<p class="sub">El plan del año de cada marca: qué van a hacer, cómo, el nivel y si lleva brainstorming. Lo que guardás acá aparece solo en Trello.</p>' +
       marcasH + barra + prox +
+      (S.verPend ? pendH() + '' : (
       '<div class="meses">' + meses.map(mm => { const c = cuenta(o, mm); return '<button class="' + (mm === S.mes ? 'on' : '') + (c ? '' : ' vacio') + '" data-mes="' + mm + '"><span>' + MES[mm].slice(0, 3) + '</span><b>' + (c || '·') + '</b></button>'; }).join('') + '</div>' +
       '<div class="mtit"><b>' + MES[S.mes] + '</b>' + (S.mes === mesHoy ? '<small>este mes</small>' : S.mes === (mesHoy + 1) % 12 ? '<small>el mes que viene</small>' : '') + '</div>' +
       (LP.length ? '<div class="grupo">Planificadas <span>· ya están en Trello o por mandar</span></div>' + LP.map(filaP).join('') : '') +
       (LD.length ? '<div class="grupo">Del documento, sin planificar <span>· tocá Planificar para completarlas y mandarlas a Trello</span></div>' + LD.map(filaD).join('') : '') +
       (LS.length ? '<div class="grupo">Otras fechas que podrían sumar <span>· no están en el documento; si alguna sirve para la marca, planificala</span></div>' + LS.map(filaS).join('') : '') +
-      (LP.length || LD.length || LS.length ? '' : '<div class="empty">Sin fechas en ' + MES[S.mes].toLowerCase() + ' para ' + esc(nom(S.marca)) + '. Tocá "＋ Agregar fecha".</div>') +
+      (LP.length || LD.length || LS.length ? '' : '<div class="empty">Sin fechas en ' + MES[S.mes].toLowerCase() + ' para ' + esc(nom(S.marca)) + '. Tocá "＋ Agregar fecha".</div>')
+      )) +
       '<div class="busca"><b>🔎 Busquen fechas nuevas.</b> Las de esta lista son un punto de partida, no todo lo que hay. Cada mes vale la pena mirar:<ul>' +
       '<li>Fechas propias de la marca: aniversario, apertura de un local, lanzamiento de un producto, cumpleaños del equipo o de clientes fieles.</li>' +
       '<li>Lo que pasa en la ciudad: fiestas y eventos de Paraná y Santa Fe, partidos, recitales, ferias, vacaciones de invierno.</li>' +
@@ -238,8 +250,9 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       '<li>Lo que hace la competencia y las cuentas que siguen: si una fecha les funcionó a otros, anótenla para el año que viene.</li></ul></div>' +
       '<p class="ayuda">Al guardar, la fecha va a <b>Efemérides</b> del SCL de la marca y, si lleva brainstorming, a la lista <b>Brainstormings</b> (por defecto un mes y medio antes). Lo que está en gris sale del documento del calendario anual y todavía no pasó al plan; lo punteado son ideas de fechas que no están en el documento. Las campañas mayores se planifican 30 días hábiles antes y las especiales 20.' +
       (o.url ? ' <a href="' + esc(o.url) + '" target="_blank" rel="noopener">Abrir el documento ↗</a>' : '') + '</p>';
-    app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.marca = b.dataset.m; pintar(); });
-    app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = +b.dataset.mes; pintar(); });
+    app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.marca = b.dataset.m; S.verPend = false; pintar(); });
+    app.querySelectorAll('[data-vpend]').forEach(b => b.onclick = () => { S.verPend = !S.verPend; pintar(); });
+    app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = +b.dataset.mes; S.verPend = false; pintar(); });
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(b.dataset.ed));
     app.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { const x = SUG[+b.dataset.sug]; editar('', { fecha: x.fecha, nombre: x.nombre, nivel: x.nivel, que: x.que, brain: x.nivel === 1, brainFecha: x.nivel === 1 ? brainDef(x.fecha) : '' }); });
     app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => {
