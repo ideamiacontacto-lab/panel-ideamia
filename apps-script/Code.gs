@@ -630,11 +630,35 @@ function leerTrello_(cat) {
 /* ---------------- archivos en Drive (foto de Trello + memoria de la IA) ---------------- */
 function archivo_(prop, nombre) {
   let id = P.getProperty(prop), f = null;
-  if (id) { try { f = DriveApp.getFileById(id); } catch (e) { f = null; } }
+  // 10/12/2026: antes, cualquier error de Drive al abrirlo creaba un archivo vacío nuevo y repuntaba la propiedad (los datos "desaparecían").
+  // Ahora reintenta y solo crea uno nuevo si no hay id o si Drive dice que el archivo no existe.
+  if (id) for (let i = 0; i < 3 && !f; i++) {
+    try { f = DriveApp.getFileById(id); } catch (e) {
+      if (/not found|no item|no se encontr|does not exist|no existe/i.test(e.message)) break;
+      if (i === 2) throw new Error('Drive no respondió, probá de nuevo en un rato (' + e.message + ')');
+      Utilities.sleep(800 * (i + 1));
+    }
+  }
   if (!f) { f = DriveApp.createFile(nombre, '{}', 'application/json'); P.setProperty(prop, f.getId()); }
   return f;
 }
 const leerJson_ = (prop, nombre) => { try { return JSON.parse(archivo_(prop, nombre).getBlob().getDataAsString() || '{}'); } catch (e) { return {}; } };
+/* Lectura para lo que después se vuelve a guardar: si Drive falla o el archivo no se entiende, corta con error en vez de devolver {}
+   (con {} el guardado siguiente pisaba todo lo de las otras marcas o personas). */
+function leerJsonSeguro_(prop, nombre) {
+  let ult = null;
+  for (let i = 0; i < 3; i++) {
+    try { const t = archivo_(prop, nombre).getBlob().getDataAsString(); return JSON.parse(t || '{}'); }
+    catch (e) { ult = e; Utilities.sleep(700 * (i + 1)); }
+  }
+  throw new Error('No se pudo leer lo guardado (' + (ult && ult.message) + '). No se cambió nada: probá de nuevo en un rato.');
+}
+/* Copia de seguridad: una vez por día, antes del primer cambio, guarda cómo estaba el archivo en "<nombre>-respaldo.json". */
+function respaldoDia_(prop, nombre, obj) {
+  const k = 'RESP_' + prop, hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (P.getProperty(k) === hoy) return;
+  try { guardarJson_(prop + '_RESP', nombre.replace(/\.json$/, '') + '-respaldo.json', obj); P.setProperty(k, hoy); } catch (e) {}
+}
 const guardarJson_ = (prop, nombre, obj) => archivo_(prop, nombre).setContent(JSON.stringify(obj));
 
 /* ---------------- IA (Claude) ---------------- */
@@ -3572,7 +3596,7 @@ function cumplesMarca_(snap, slug) {
    Guardado en panel-ideamia-calplan.json: { marcas: { slug: { items: [...] } } }. */
 const CALPLAN_BRAIN_DIAS = 45;
 const CALPLAN_NIV = { 1: 'Campaña mayor', 2: 'Campaña especial', 3: 'Publicación o historias', 4: 'Mención eventual' };
-function calPlanLeer_() { const g = leerJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return g; }
+function calPlanLeer_() { const g = leerJsonSeguro_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return g; }
 function calPlanMarca_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => !x.borrar).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))); } catch (e) { return []; } }
 function calPendBorrar_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => x.borrar).length; } catch (e) { return 0; } }
 function calFechaD_(ymd) { const p = String(ymd).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); }
@@ -3653,7 +3677,7 @@ function calLimpiar_(b) {
    · El project marca "Pagado". Archivo de Drive panel-ideamia-videos.json: { l: [items] }. */
 const VID_ARCH = ['VIDEOS_FILE_ID', 'panel-ideamia-videos.json'];
 const VID_DESDE = '2026-12-09';   // los aprobados en Trello desde este día se suman solos aunque nadie los haya marcado (lo anterior vino de la planilla)
-function vidLeer_() { const g = leerJson_(VID_ARCH[0], VID_ARCH[1]); g.l = g.l || []; return g; }
+function vidLeer_() { const g = leerJsonSeguro_(VID_ARCH[0], VID_ARCH[1]); g.l = g.l || []; return g; }
 function vidUltimoHabil_(mes) { const p = String(mes).split('-').map(Number), d = new Date(p[0], p[1], 0, 12); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd_(d); }
 const vidMes_ = x => x.mes || (x.producido ? x.producido.slice(0, 7) : x.entregado ? x.entregado.slice(0, 7) : '');
 const vidEstado_ = x => x.pagado ? 'pagado' : x.entregado ? 'cobrar' : x.producido ? 'producido' : 'hacer';
@@ -3672,7 +3696,7 @@ function vidFilms_(cfg, cat) { return cat.equipo.filter(p => /film|audiovis/i.te
 /* En cada lectura de Trello: lo que llegó a "Material listo para entregar" pasa a entregado (a cobrar). */
 function videosSync_(snap, cat, cfg) {
   const L = snap.listosProd || []; if (!L.length) return;
-  const g = vidLeer_(), por = {}, films = vidFilms_(cfg, cat); let cambio = false;
+  const g = vidLeer_(), por = {}, films = vidFilms_(cfg, cat); let cambio = false; respaldoDia_(VID_ARCH[0], VID_ARCH[1], g);
   g.l.forEach(x => { if (x.card) por[x.card] = x; });
   L.forEach(c => {
     if (c.formato === 'historia') return;
@@ -3714,7 +3738,7 @@ function videosAccion_(b, clave) {
   const op = String(b.op || ''), films = vidFilms_(cfg, cat);
   const lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
-    const g = vidLeer_(); let x = g.l.filter(z => z.id === String(b.id || ''))[0];
+    const g = vidLeer_(); let x = g.l.filter(z => z.id === String(b.id || ''))[0]; respaldoDia_(VID_ARCH[0], VID_ARCH[1], g);
     if (!x && /^c:[0-9a-f]{24}$/.test(String(b.id || ''))) {   // video de Trello que todavía no se tocó: se crea al marcarlo
       const id = String(b.id).slice(2), c = (snapshot_().cards || []).filter(z => z.id === id)[0];
       if (!c) return { error: 'datos', mensaje: 'No encuentro esa tarjeta en Producción: actualizá la página' };
@@ -3791,14 +3815,17 @@ function calPlan_(b, quien) {
   if (!esProj && !(yo && (m.sm === yo.clave || /direcci|creativ/i.test(yo.rol)))) return { error: 'permiso', mensaje: 'Esa marca no es tuya' };
   const lock = LockService.getDocumentLock(); lock.waitLock(20000);   // 10/12: no el del script, que lo tiene tomado la actualización de Trello varios minutos (guardar tardaba 20 s)
   try {
-    const g = calPlanLeer_(), M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
+    const g = calPlanLeer_(); respaldoDia_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g);
+    const M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
     const res = () => ({ ok: true, plan: M.items.filter(y => !y.borrar), pendBorrar: M.items.filter(y => y.borrar).length, avisos: avisos });   // sin volver a leer Drive
     const guardar = () => { M.items.sort((a, b2) => String(a.fecha).localeCompare(String(b2.fecha))); guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); P.setProperty('CALPLAN_VER', String(Date.now())); };
     if (b.op === 'guardar') {
       const datos = calLimpiar_(b.item), id = String((b.item || {}).id || '');
-      let x = id ? M.items.filter(y => y.id === id)[0] : null;
+      // cid: id que pone la página al crearla; si el pedido se repite (se cortó la respuesta y reintentó), se actualiza la misma y no se duplica
+      const cid = String((b.item || {}).cid || '').slice(0, 40);
+      let x = id ? M.items.filter(y => y.id === id)[0] : cid ? M.items.filter(y => y.cid === cid)[0] : null;
       if (id && !x) return { error: 'datos', mensaje: 'Esa fecha ya no está (¿la borró alguien?). Recargá.' };
-      if (!x) { x = { id: 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), creada: new Date().toISOString(), por: quien }; M.items.push(x); }
+      if (!x) { x = { cid: cid || undefined, id: 'cp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), creada: new Date().toISOString(), por: quien }; M.items.push(x); }
       Object.assign(x, datos, { editada: new Date().toISOString(), editadaPor: quien });
       // 10/12/2026 (Rama): desde la web Calendario se guarda solo en el panel (rápido) y después "Pasar a Trello" manda todo junto
       if (b.soloPanel) { delete x.borrador; delete x.errorTrello; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, ''); return res(); }
@@ -3808,7 +3835,7 @@ function calPlan_(b, quien) {
       guardar();
       registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'guardada', x.fecha + ' ' + x.nombre, '');
     } else if (b.op === 'borrar') {
-      const x = M.items.filter(y => y.id === String(b.id || ''))[0]; if (!x) return { error: 'datos', mensaje: 'Esa fecha ya no está' };
+      const x = M.items.filter(y => y.id === String(b.id || ''))[0]; if (!x) return b.soloPanel ? res() : { error: 'datos', mensaje: 'Esa fecha ya no está' };   // ya estaba borrada (p. ej. un reintento): no es error
       if (b.soloPanel && (x.brainCard || (x.efemCard && x.efemPropia))) { x.borrar = true; x.pendTrello = true; guardar(); registrar_(quien, 'calplan', 'calplan:' + x.id, m.slug, 'borrada', x.fecha + ' ' + x.nombre, ''); return res(); }
       if (x.brainCard) try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {}
       if (x.efemCard && x.efemPropia) try { trello_('/cards/' + x.efemCard, { closed: 'true' }, 'put'); } catch (e) {}
@@ -3837,6 +3864,7 @@ function calPlan_(b, quien) {
             M.items = M.items.filter(y => y !== x); bor++;
           } else { calSync_(m.slug, x, cache); delete x.errorTrello; delete x.pendTrello; ok++; }
         } catch (e) { x.errorTrello = e.message; mal++; }
+        if ((ok + bor + mal) % 5 === 0) guardar();   // va guardando: si algo corta la ejecución, no se pierden las tarjetas ya creadas
       });
       guardar(); avisos.push(ok + ' pasadas a Trello' + (bor ? ', ' + bor + ' borradas' : '') + (mal ? ', ' + mal + ' con error' : '') + (falta ? '. Quedan ' + falta + ': tocá de nuevo "Pasar a Trello"' : '') + '.');
     } else return { error: 'datos', mensaje: 'Operación desconocida' };
@@ -6962,9 +6990,9 @@ function doPost__(e) {
       case 'videos': { // seguimiento de videos de los filmmakers (web Videos)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0];
         if (yo && /project/i.test(yo.rol) && !claveOk_(b.k, true)) return json_({ error: 'clave', mensaje: 'Clave del project incorrecta' });
-        return json_(videosAccion_(b, yo ? yo.clave : ''));
+        try { return json_(videosAccion_(b, yo ? yo.clave : '')); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); }
       }
-      case 'calPlan': return json_(calPlan_(b, quien)); // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL
+      case 'calPlan': try { return json_(calPlan_(b, quien)); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); } // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL
       case 'colab': { // colaboradores de una marca: guardar o borrar (social media de la marca o project)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0], m = catalogo_().marcas.filter(x => x.slug === String(b.marca || ''))[0];
         if (!yo || !m) return json_({ error: 'datos', mensaje: 'Falta la marca' });

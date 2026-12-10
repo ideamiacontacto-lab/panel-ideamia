@@ -118,38 +118,67 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
   async function cargar() {
     if (!S.persona || !clave()) return gate('');
     if (!S.data) { const c = jget('cal:cache:' + S.persona); if (c && c.marcas) { S.data = c; pintar(); } }
+    if (!S.pend) S.pend = jget('cal:cola:' + S.persona) || [];   // cambios que quedaron sin mandar (se cerró la página, se cortó internet)
+    if (S.pend.length && S.data) procesar();
     try {
       const t0 = Date.now();
       const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'calendario', k: clave(), p: S.persona }), { cache: 'no-store' }).then(r => r.json());
       if (r.error) { S.data = null; return gate(r.mensaje || r.error); }
       // si mientras tanto alguien guardó o borró, esta lectura ya está vieja: no pisa lo que se ve y se vuelve a leer al terminar la fila
-      if (S.data && (S.enCola || (S.escrito || 0) > t0)) { S.releer = true; return; }
+      if (S.data && ((S.pend || []).length || S.procesando || (S.escrito || 0) > t0)) { S.releer = true; return; }
       S.data = r; lsSet('cal:cache:' + S.persona, JSON.stringify(r)); pintar();
+      if ((S.pend || []).length) procesar();
     } catch (e) { if (!S.data) app.innerHTML = '<div class="empty">No se pudo cargar: ' + esc(e.message) + '. Probá de nuevo en un rato.</div>'; }
   }
   async function enviar(body) {
     S.escrito = Date.now();
-    const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'calPlan', k: clave(), persona: S.persona, marca: S.marca }, body)) }).then(r => r.json());
-    if (r.error) throw new Error(r.mensaje || r.error);
+    let r;
+    try { r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'calPlan', k: clave(), persona: S.persona, marca: S.marca }, body)) }).then(r => r.json()); }
+    catch (e) { throw Object.assign(new Error('no hubo respuesta del servidor'), { reintentar: true }); }   // sin internet o el servidor tardó: se reintenta
+    if (r.error) throw Object.assign(new Error(r.mensaje || r.error), { reintentar: !!r.reintentar });
     const mk = body.marca || S.marca, o = S.data.anual.marcas[mk] = S.data.anual.marcas[mk] || { items: [] };
-    if (!S.enCola) { o.plan = r.plan || o.plan; if (r.pendBorrar != null) o.pendBorrar = r.pendBorrar; }   // con cambios en cola no se pisa lo que ya se ve
+    const ultimo = !(S.pend || []).length || (S.pend.length === 1 && S.pend[0].body === body);
+    if (ultimo) { o.plan = r.plan || o.plan; if (r.pendBorrar != null) o.pendBorrar = r.pendBorrar; }   // con cambios en cola no se pisa lo que ya se ve
     lsSet('cal:cache:' + S.persona, JSON.stringify(S.data));
     return r;
   }
 
   // 10/12 (Rama: "tarda demasiado"): guardar y borrar cierran al instante y se mandan en fila, de a uno, en segundo plano
+  // 10/12 (Joaquín: "que no pierdan información"): la fila queda guardada en el navegador hasta que el servidor confirma cada cambio;
+  // si falla la conexión reintenta solo (3, 8, 20 y 40 s) y si sigue sin poder, lo deja anotado con un botón Reintentar. Nada se descarta salvo que el servidor lo rechace (datos inválidos, sin permiso).
+  const guardarCola = () => { lsSet('cal:cola:' + S.persona, JSON.stringify(S.pend || [])); if (S.data) lsSet('cal:cache:' + S.persona, JSON.stringify(S.data)); };
   function enCola(body, txt) {
     S.escrito = Date.now();
     body.marca = S.marca;   // la marca de ahora, aunque después cambien de marca antes de que salga
-    S.enCola = (S.enCola || 0) + 1; marcarCola();
-    S.cola = (S.cola || Promise.resolve()).then(async () => {
-      try { S.enCola--; await enviar(body); } catch (e) { toast('No se guardó ' + txt + ': ' + e.message); S.colaError = true; }
-      marcarCola();
-      if (!S.enCola) { if (S.colaError || S.releer) { S.colaError = false; S.releer = false; cargar(); } else pintar(); }
-    });
-    return S.cola;
+    (S.pend = S.pend || []).push({ body, txt }); guardarCola(); marcarCola(); procesar();
   }
-  function marcarCola() { const el = document.querySelector('[data-cola]'); if (el) el.textContent = S.enCola ? 'Guardando ' + S.enCola + '…' : ''; }
+  const dormir = ms => new Promise(r => setTimeout(r, ms));
+  async function procesar() {
+    if (S.procesando) return; S.procesando = true; S.falla = '';
+    try {
+      while (S.pend.length) {
+        if (S.trello) await S.trello.catch(() => {});   // mientras pasa todo a Trello, espera (si no, el servidor está ocupado)
+        const it = S.pend[0]; marcarCola(); let ok = false, err = null;
+        for (const espera of [0, 3000, 8000, 20000, 40000]) {
+          if (espera) { marcarCola('Reintentando…'); await dormir(espera); }
+          try { await enviar(it.body); ok = true; break; } catch (e) { err = e; if (!e.reintentar) break; }
+        }
+        if (ok) { S.pend.shift(); guardarCola(); continue; }
+        if (!err.reintentar) { S.pend.shift(); guardarCola(); toast('No se guardó ' + it.txt + ': ' + err.message); S.releer = true; continue; }
+        S.falla = 'No se pudo guardar ' + it.txt + ' (' + err.message + '). Quedó anotado en esta compu.'; break;
+      }
+    } finally { S.procesando = false; }
+    marcarCola();
+    if (!S.pend.length && S.releer) { S.releer = false; cargar(); } else pintar();
+  }
+  function marcarCola(txt) {
+    const el = document.querySelector('[data-cola]'); if (!el) return;
+    const n = (S.pend || []).length;
+    el.innerHTML = S.falla && !S.procesando ? '<span style="color:var(--bad)">' + n + ' sin guardar</span> <button class="btn sm" data-reint>Reintentar</button>' : n ? (txt || 'Guardando ' + n + '…') : '';
+    const b = el.querySelector('[data-reint]'); if (b) b.onclick = () => { S.falla = ''; procesar(); };
+  }
+  // si queda algo sin confirmar, el navegador avisa antes de cerrar la página
+  window.addEventListener('beforeunload', e => { if ((S.pend || []).length) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------- vista ---------- */
   function pintar() {
@@ -172,7 +201,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     // 10/12 (Rama): se guarda solo en el panel y después se pasa todo junto a Trello
     const pend = P.filter(x => (!x.trello || x.pendTrello) && !x.borrador).length + (o.pendBorrar || 0), borr = P.filter(x => x.borrador).length, docSin = docs.filter(x => x.nivel >= 1 && x.nivel <= 4 && !enPlan(x)).length;
     const barra = '<div class="barra"><button class="btn y" data-ed="">＋ Agregar fecha</button>' + (docSin ? '<button class="btn" data-imp>Traer ' + docSin + ' del documento</button>' : '') +
-      (pend ? '<button class="btn y" data-tr>⇪ Pasar ' + pend + (pend === 1 ? ' cambio' : ' cambios') + ' a Trello</button>' : '') + '<button class="btn" data-pdf>📅 Exportar almanaque (PDF)</button>' + '<span class="res"><b data-cola style="color:var(--y);font-weight:600;margin-right:8px">' + (S.enCola ? 'Guardando ' + S.enCola + '…' : '') + '</b>' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
+      (pend ? '<button class="btn y" data-tr>⇪ Pasar ' + pend + (pend === 1 ? ' cambio' : ' cambios') + ' a Trello</button>' : '') + '<button class="btn" data-pdf>📅 Exportar almanaque (PDF)</button>' + '<span class="res"><b data-cola style="color:var(--y);font-weight:600;margin-right:8px"></b>' + P.length + ' en el plan' + (borr ? ' · ' + borr + ' por revisar' : '') + '</span></div>';
     // próximos brainstormings de la marca (lo que se viene en los próximos 60 días)
     const hy = ymd(H), lim = ymd(new Date(H.getTime() + 60 * 864e5));
     const bs = P.filter(x => x.brain && x.brainFecha >= hy && x.brainFecha <= lim).sort((a, b) => a.brainFecha.localeCompare(b.brainFecha));
@@ -218,7 +247,10 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       let an = H.getFullYear(); if (new Date(an, mes, dia, 23) < H) an++; const f = an + '-' + dd(mes + 1) + '-' + dd(dia);
       editar('', { fecha: f, nombre: it.nombre, nivel: it.nivel || 3, que: it.accion || '', brain: it.nivel === 1, brainFecha: it.nivel === 1 ? brainDef(f) : '' });
     });
-    const op = (sel, opn, txt) => { const b = app.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; toast(txt + '…'); try { await S.cola; const r = await enviar({ op: opn }); pintar(); toast((r.avisos || []).join(' ') || '✓ Listo'); } catch (e) { b.disabled = false; toast('No se pudo: ' + e.message); } }; };
+    const op = (sel, opn, txt) => { const b = app.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; toast(txt + '…'); try {
+      while ((S.pend || []).length) { if (S.falla && !S.procesando) throw new Error('primero tienen que guardarse los cambios anotados: tocá Reintentar'); await dormir(500); }
+      const pr = enviar({ op: opn }); if (opn === 'trello') S.trello = pr; let r; try { r = await pr; } finally { if (S.trello === pr) S.trello = null; } pintar(); toast((r.avisos || []).join(' ') || '✓ Listo'); } catch (e) { b.disabled = false; toast('No se pudo: ' + e.message); } }; };
+    marcarCola();
     op('[data-imp]', 'importar', 'Trayendo las fechas del documento'); op('[data-tr]', 'trello', 'Pasando todo a Trello (puede tardar un poco)');
     app.querySelector('[data-salir]').onclick = () => { S.persona = ''; S.data = null; gate(''); };
     app.querySelector('[data-pdf]').onclick = () => opcionesPdf(nom(S.marca), o);
@@ -324,7 +356,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       if (x.id) { const y = P2.find(z => z.id === x.id); if (y) Object.assign(y, it, { pendTrello: true, borrador: false, errorTrello: '' }); }
       else { it.id = 'tmp' + Date.now(); it.guardando = true; it.pendTrello = true; P2.push(it); P2.sort((a, c) => a.fecha.localeCompare(c.fecha)); }
       cerrar(); S.mes = Number(it.fecha.slice(5, 7)) - 1; pintar(); toast('✓ Guardada. Cuando termines, tocá "Pasar a Trello"');
-      enCola({ op: 'guardar', soloPanel: true, item: Object.assign({}, it, { id: x.id || '' }) }, '"' + it.nombre + '"');
+      enCola({ op: 'guardar', soloPanel: true, item: Object.assign({}, it, { id: x.id || '', cid: x.id ? '' : it.id }) }, '"' + it.nombre + '"');
     };
     const bb = $('[data-borrar]');
     if (bb) bb.onclick = async () => {
