@@ -214,7 +214,7 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
     const SUG = window.calSugerencias ? window.calSugerencias(S.marca, nom(S.marca), H, ocupado) : [], LS = SUG.filter(x => x.mes === S.mes);
     const filaS = x => '<div class="fila sug"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill">Idea · N' + x.nivel + '</span></div><div class="txt">' + esc(x.que) + '</div></div><button class="btn sm" data-sug="' + SUG.indexOf(x) + '">Planificar</button></div>';
     const filaP = x => {
-      const est = x.guardando ? '<span class="pill">Guardando…</span>' : x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.pendTrello && x.trello ? '<span class="pill warn">Cambios sin pasar a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill warn">Sin pasar a Trello</span>';
+      const est = (hayBorrador(S.marca, x) ? '<span class="pill warn">✎ Borrador sin guardar</span>' : '') + (x.guardando ? '<span class="pill">Guardando…</span>' : x.borrador ? '<span class="pill warn">Por revisar: completá y guardá</span>' : x.errorTrello ? '<span class="pill bad" title="' + esc(x.errorTrello) + '">No llegó a Trello</span>' : x.pendTrello && x.trello ? '<span class="pill warn">Cambios sin pasar a Trello</span>' : x.trello ? '<span class="pill ok">En Trello</span>' : '<span class="pill warn">Sin pasar a Trello</span>');
       return '<div class="fila"><div class="d">' + dm(x.fecha) + '</div><div class="t"><div class="n">' + esc(x.nombre) + '</div><div class="pills"><span class="pill ' + NIV[x.nivel][1] + '">N' + x.nivel + ' · ' + NIV[x.nivel][0] + '</span>' +
         (x.brain ? '<span class="pill y">🧠 Brainstorming ' + dm(x.brainFecha) + '</span>' : '<span class="pill">Sin brainstorming</span>') + est + '</div>' +
         (x.que ? '<div class="txt"><b>Qué:</b> ' + esc(x.que) + '</div>' : '') + (x.como ? '<div class="txt"><b>Cómo:</b> ' + esc(x.como) + '</div>' : (x.borrador ? '' : '<div class="txt falta">Falta el cómo</div>')) +
@@ -338,9 +338,17 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
   }
 
   /* ---------- cargar o editar una fecha ---------- */
+  // 11/12 (Joaquín, por Rama): borrador automático. Lo que se escribe en una fecha queda guardado en el navegador
+  // aunque se cierre sin guardar; al volver a abrirla aparece de nuevo. Se borra al Guardar o con "Descartar".
+  const borKey = (marca, x, base) => 'cal:bor:' + S.persona + ':' + marca + ':' + (x.id || ('nuevo:' + (base && base.fecha ? base.fecha + '|' + (base.nombre || '') : '')));
+  const borLeer = k => { try { return JSON.parse(lsGet(k) || 'null'); } catch (e) { return null; } };
+  const hayBorrador = (marca, x) => { const b = borLeer(borKey(marca, x)); return !!(b && !(x.editada && b.t < Date.parse(x.editada))); };
   function editar(id, base) {
-    const o = S.data.anual.marcas[S.marca] || {}, x = (o.plan || []).find(y => y.id === id) || Object.assign({ nivel: 3, brain: false }, base || {});
-    if (x.guardando) return toast('Se está guardando, esperá un segundo y volvé a tocar Editar');
+    const o = S.data.anual.marcas[S.marca] || {}, x0 = (o.plan || []).find(y => y.id === id) || Object.assign({ nivel: 3, brain: false }, base || {});
+    if (x0.guardando) return toast('Se está guardando, esperá un segundo y volvé a tocar Editar');
+    const bk = borKey(S.marca, x0, base), bor = borLeer(bk), usarBor = !!(bor && !(x0.editada && bor.t < Date.parse(x0.editada)));
+    if (bor && !usarBor) lsSet(bk, '');
+    const x = usarBor ? Object.assign({}, x0, bor.v) : x0;
     const nomM = (S.data.marcas.find(m => m.slug === S.marca) || {}).nombre || S.marca;
     const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="mb"><h3>' + (x.id ? 'Editar fecha' : 'Agregar fecha') + ' · ' + esc(nomM) + '</h3>' +
@@ -351,11 +359,19 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       '<label class="field"><span>Cómo lo vamos a hacer</span><textarea id="cC" rows="3" placeholder="Ej.: reel con la colaboración, historias con sticker de sorteo, pauta 5 días antes">' + esc(x.como || '') + '</textarea></label>' +
       '<div class="two"><label class="field"><span>¿Lleva brainstorming?</span><select id="cB"><option value="no"' + (x.brain ? '' : ' selected') + '>No</option><option value="si"' + (x.brain ? ' selected' : '') + '>Sí</option></select></label>' +
       '<label class="field" id="cBw"' + (x.brain ? '' : ' style="display:none"') + '><span>Fecha del brainstorming</span><input id="cBF" type="date" value="' + esc(x.brainFecha || (x.fecha ? brainDef(x.fecha) : '')) + '"></label></div>' +
-      '<p class="sub" style="margin:2px 0 0;font-size:12.5px">Se guarda en el panel al instante. Cuando termines de revisar todas, tocá <b>Pasar a Trello</b> y van juntas a Efemérides del SCL (y a Brainstormings si lleva).</p><div class="err"></div>' +
-      '<div class="acts">' + (x.id ? '<button class="btn" data-borrar style="margin-right:auto;color:var(--bad)">Borrar</button>' : '') + '<button class="btn" data-x>Cancelar</button><button class="btn y" data-ok>' + 'Guardar' + '</button></div></div>';
+      '' + (usarBor ? '<div style="background:#2a2410;border:1px solid var(--y);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13px">✎ Recuperé lo que habías escrito y no guardaste. <a href="#" data-desc style="color:var(--y)">Descartar y volver a lo guardado</a></div>' : '') + '<p class="sub" style="margin:2px 0 0;font-size:12.5px"><span data-borest style="color:var(--y)"></span> Mientras escribís queda un borrador: si cerrás sin guardar, al volver a abrir la fecha lo encontrás. Al tocar Guardar queda en el panel. Cuando termines de revisar todas, tocá <b>Pasar a Trello</b> y van juntas a Efemérides del SCL (y a Brainstormings si lleva).</p><div class="err"></div>' +
+      '<div class="acts">' + (x.id ? '<button class="btn" data-borrar style="margin-right:auto;color:var(--bad)">Borrar</button>' : '') + '<button class="btn" data-x>Cerrar</button><button class="btn y" data-ok>' + 'Guardar' + '</button></div></div>';
     document.body.appendChild(m);
     const $ = s => m.querySelector(s), cerrar = () => m.remove();
-    m.onclick = e => { if (e.target === m) cerrar(); }; $('[data-x]').onclick = cerrar;
+    const leerForm = () => ({ fecha: $('#cF').value, nivel: Number($('#cN').value), nombre: $('#cT').value, que: $('#cQ').value, como: $('#cC').value, brain: $('#cB').value === 'si', brainFecha: $('#cBF').value });
+    const inicial = JSON.stringify(leerForm());
+    let tBor = 0, hecho = false;
+    const grabarBor = () => { if (hecho) return; const v = leerForm(); if (JSON.stringify(v) === inicial && !usarBor) return; lsSet(bk, JSON.stringify({ t: Date.now(), v: v })); const e = $('[data-borest]'); if (e) e.textContent = '✓ Borrador guardado.'; };
+    const guardarBor = () => { clearTimeout(tBor); tBor = setTimeout(grabarBor, 300); };
+    m.addEventListener('input', guardarBor); m.addEventListener('change', guardarBor);
+    const desc = $('[data-desc]'); if (desc) desc.onclick = e => { e.preventDefault(); hecho = true; lsSet(bk, ''); cerrar(); editar(id, base); };
+    const cerrar0 = cerrar; const cerrarB = () => { clearTimeout(tBor); grabarBor(); cerrar0(); pintar(); };
+    m.onclick = e => { if (e.target === m) cerrarB(); }; $('[data-x]').onclick = cerrarB; m.dataset.borrador = '1'; m._cerrar = cerrarB;
     let bfTocada = !!x.brainFecha;
     $('#cBF').oninput = () => { bfTocada = true; };
     $('#cF').oninput = () => { if (!bfTocada && $('#cF').value) $('#cBF').value = brainDef($('#cF').value); };
@@ -368,20 +384,20 @@ h1{font:400 44px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
       const o2 = S.data.anual.marcas[S.marca] = S.data.anual.marcas[S.marca] || { items: [] }, P2 = o2.plan = o2.plan || [];
       if (x.id) { const y = P2.find(z => z.id === x.id); if (y) Object.assign(y, it, { pendTrello: true, borrador: false, errorTrello: '' }); }
       else { it.id = 'tmp' + Date.now(); it.guardando = true; it.pendTrello = true; P2.push(it); P2.sort((a, c) => a.fecha.localeCompare(c.fecha)); }
-      cerrar(); S.mes = Number(it.fecha.slice(5, 7)) - 1; pintar(); toast('✓ Guardada. Cuando termines, tocá "Pasar a Trello"');
+      hecho = true; clearTimeout(tBor); lsSet(bk, ''); cerrar(); S.mes = Number(it.fecha.slice(5, 7)) - 1; pintar(); toast('✓ Guardada. Cuando termines, tocá "Pasar a Trello"');
       enCola({ op: 'guardar', soloPanel: true, item: Object.assign({}, it, { id: x.id || '', cid: x.id ? '' : it.id }) }, '"' + it.nombre + '"');
     };
     const bb = $('[data-borrar]');
     if (bb) bb.onclick = async () => {
       if (!confirm('¿Borrar "' + x.nombre + '" del plan?' + (x.efemPropia || x.brainCard ? ' Las tarjetas que creó en Trello se archivan cuando toques "Pasar a Trello".' : ''))) return;
       const o2 = S.data.anual.marcas[S.marca]; o2.plan = (o2.plan || []).filter(z => z.id !== x.id); if (x.efemPropia || x.brainCard) o2.pendBorrar = (o2.pendBorrar || 0) + 1;
-      cerrar(); pintar(); toast('Borrada del plan');
+      hecho = true; clearTimeout(tBor); lsSet(bk, ''); cerrar(); pintar(); toast('Borrada del plan');
       enCola({ op: 'borrar', soloPanel: true, id: x.id }, 'el borrado de "' + x.nombre + '"');
     };
     $('#cT').focus();
   }
 
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(x => x.remove()); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(x => x._cerrar ? x._cerrar() : x.remove()); });
   cargar();
 })();
 </script>
