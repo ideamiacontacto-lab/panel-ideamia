@@ -116,7 +116,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // si el navegador mostró una copia vieja de la página, se pide la nueva una sola vez (cambiar VER en cada versión)
-  const VER = '12';
+  const VER = '13';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -202,7 +202,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     // 14/12/2026: si un número está mal, se corrige acá (el total lo puede corregir la social media; la meta, solo el project)
     if (o.corregido) h += '<div class="cnota">✎ Total corregido a mano por ' + esc(PERMITIDAS[o.corregido.quien] || o.corregido.quien) + ' el ' + new Date(o.corregido.cuando).toLocaleDateString('es-AR') + (o.corregido.nota ? ': ' + esc(o.corregido.nota) : '') + '</div>';
     if (o.metaCorr) h += '<div class="cnota">✎ Meta cambiada por ' + esc(PERMITIDAS[o.metaCorr.quien] || o.metaCorr.quien) + ' el ' + new Date(o.metaCorr.cuando).toLocaleDateString('es-AR') + '</div>';
-    h += '<div class="corr">' + (!o.manual ? '<button data-ctot="' + esc(o.id) + '">✎ ' + (o.corregido ? 'Cambiar o quitar la corrección del total' : 'El total está mal: corregirlo') + '</button>' : '') +
+    h += '<div class="corr">' + (!o.manual && o.metrica !== 'manual' ? '<button data-ctot="' + esc(o.id) + '">✎ ' + (o.corregido ? 'Cambiar o quitar la corrección del total' : 'El total está mal: corregirlo') + '</button>' : '') +
       (S.data.project ? '<button data-cmeta="' + esc(o.id) + '">✎ Cambiar la meta' + (o.minMes != null ? ' o el mínimo por mes' : '') + '</button>' : '') + '</div>';
     return h + '</div></div></div></div>';
   }

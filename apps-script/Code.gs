@@ -4963,7 +4963,7 @@ function okrVista_(quien, esProject) {
       // del mismo período. Si falta alguno de los dos números, queda el cálculo mes a mes de okrCalcular_ como aproximación.
       const segO = objetivos.filter(x => x.metrica === 'seg_netos')[0], alcO = objetivos.filter(x => /^alcance/.test(x.metrica))[0];
       objetivos.filter(x => x.metrica === 'conversion').forEach(x => {
-        if (x.corregido) return;   // corregida a mano: manda ese número
+        if (x.corregido || x.cerrado) return;   // corregida a mano o cerrada en la planilla: manda ese número
         if (!segO || !alcO || segO.logrado == null || !alcO.logrado) { x.aproximado = true; return; }
         x.logrado = Math.round(segO.logrado / alcO.logrado * 1000) / 10; x.faltanDatos = [];
         x.calculo = 'Seguidores netos del período (' + Math.round(segO.logrado).toLocaleString('es-AR') + ') ÷ alcance del período (' + Math.round(alcO.logrado).toLocaleString('es-AR') + ')';
