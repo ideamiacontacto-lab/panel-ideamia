@@ -1303,6 +1303,25 @@ function periodoQueCerro_(slug, fecha) {
   const ini = anual ? new Date(fecha.getFullYear() - 1, 12 - nF, 1) : new Date(fecha.getFullYear(), fecha.getMonth() - 3, 1);
   return { id: ym_(ini) + '+' + nF, ini: ini, n: nF, nombre: anual ? REP_FIN_NOMBRE[nF] : 'trimestral', anual: anual };
 }
+/* 14/12/2026 (Joaquín): en Reportes el período periódico se elige a mano (ej. junio a noviembre).
+   Un reporte de otro período vale por el esperado si dura parecido (hasta 2 meses de diferencia) y cubre al menos 2/3 de sus meses. */
+function perMesesRep_(id) {
+  const x = /^(\d{4})-(\d{2})\+(\d+)$/.exec(String(id || '')); if (!x) return null;
+  const n = +x[3], out = []; for (let i = 0; i < n; i++) { const t = (+x[1]) * 12 + (+x[2] - 1) + i; out.push(Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2)); }
+  return { n: n, meses: out };
+}
+function perCoincide_(idRep, idEsp) {
+  if (idRep === idEsp) return true;
+  const a = perMesesRep_(idRep), b = perMesesRep_(idEsp); if (!a || !b || Math.abs(a.n - b.n) > 2) return false;
+  return a.meses.filter(m => b.meses.indexOf(m) >= 0).length >= Math.ceil(b.n * 2 / 3);
+}
+/* Cuándo se entregó el periódico esperado (idT) de la marca: el exacto o uno elegido a mano que coincida. */
+function repPerEntregado_(env, slug, idT) {
+  const k = 'periodico|' + slug + '|'; if (env[k + idT]) return env[k + idT];
+  let mejor = null;
+  Object.keys(env).forEach(key => { if (key.indexOf(k) === 0 && perCoincide_(key.slice(k.length), idT) && (!mejor || env[key] < mejor)) mejor = env[key]; });
+  return mejor;
+}
 /* Reportes que le faltan a una persona (o que vencen pronto). */
 function tareasReportes_(clave, rol) {
   const cfg = reportesConfig_(), env = reportesEnviados_();
@@ -1337,7 +1356,7 @@ function tareasReportes_(clave, rol) {
     if (pc) {
       const ini = pc.ini, nF = pc.n, idT = pc.id, anual = pc.anual;
       const finP = ym_(new Date(ini.getFullYear(), ini.getMonth() + nF - 1, 1));
-      if (finP >= cfg.periodicoDesde && finP >= desde.slice(0, 7) && !env['periodico|' + m.slug + '|' + idT]) {
+      if (finP >= cfg.periodicoDesde && finP >= desde.slice(0, 7) && !repPerEntregado_(env, m.slug, idT)) {
         out.push({ k: 'rep:periodico:' + m.slug + ':' + idT, tipo: 'periodico', marca: m.slug, periodo: idT, label: anual ? 'Reporte ' + REP_FIN_NOMBRE[nF] + ' · ' + (nF === 12 ? ini.getFullYear() : MESES_ES[ini.getMonth()].slice(0, 3) + ' a dic ' + ini.getFullYear()) : 'Reporte trimestral · ' + MESES_ES[ini.getMonth()].slice(0, 3) + ' a ' + MESES_ES[(ahora.getMonth() + 11) % 12].slice(0, 3), vence: new Date(ahora.getFullYear(), ahora.getMonth(), 10, cfg.hora).toISOString(), resp: m.sm });
       }
     }
@@ -4939,7 +4958,8 @@ function okrVista_(quien, esProject) {
       });
       const cumplidos = objetivos.filter(o => o.cumplido);
       // reporte del período (trimestral / semestral / anual de Reportes): su período es "2026-10+3" (mes de inicio + cantidad de meses); vale el que termina el mismo mes
-      const repPer = reps.some(r => r.tipo === 'periodico' && r.marca === m.slug && (() => { const x = /^(\d{4})-(\d{2})\+(\d+)$/.exec(r.periodo); if (!x) return false; const fin = new Date(+x[1], +x[2] - 1 + +x[3] - 1, 1); return Utilities.formatDate(fin, TZ, 'yyyy-MM') === p.hasta.slice(0, 7); })());
+      const nEsp = (+p.hasta.slice(0, 4)) * 12 + (+p.hasta.slice(5, 7)) - (+p.desde.slice(0, 4)) * 12 - (+p.desde.slice(5, 7)) + 1, idEsp = p.desde.slice(0, 7) + '+' + nEsp;
+      const repPer = reps.some(r => r.tipo === 'periodico' && r.marca === m.slug && (() => { const x = /^(\d{4})-(\d{2})\+(\d+)$/.exec(r.periodo); if (!x) return false; const fin = new Date(+x[1], +x[2] - 1 + +x[3] - 1, 1); return Utilities.formatDate(fin, TZ, 'yyyy-MM') === p.hasta.slice(0, 7) || perCoincide_(r.periodo, idEsp); })());   // 14/12: o uno elegido a mano que coincida
       return { titulo: p.titulo, tipo: p.tipo, desde: p.desde, hasta: p.hasta, terminado: p.hasta < hoyS, abierto: p.desde <= hoyS && p.hasta >= hoyS, bono: total,
         reportePeriodo: repPer, pideReporte: p.hasta.slice(5, 7) !== '12' || (p.tipo === 'anual' ? 12 : (+p.hasta.slice(0, 4)) * 12 + (+p.hasta.slice(5, 7)) - (+p.desde.slice(0, 4)) * 12 - (+p.desde.slice(5, 7)) + 1) === repFinAnio_(m.slug), cumplidos: cumplidos.length, total: objetivos.length, logradoPct: Math.round((conPeso ? cumplidos.reduce((a, o) => a + o.vale, 0) : total * cumplidos.length / objetivos.length) * 100) / 100, objetivos: objetivos };
     }).sort((a, b) => (a.terminado - b.terminado) || a.hasta.localeCompare(b.hasta));
@@ -5249,7 +5269,7 @@ function planVista_(quien, esProject, mes) {
       const ant = new Date(ini.getFullYear(), ini.getMonth() - 1, 1), idM = ym_(ant);
       if (idM >= (rcfg.mensualDesde || '')) reps.push({ tipo: 'mensual', per: idM, vence: new Date(ini.getFullYear(), ini.getMonth(), rcfg.mesDia || 5, rcfg.hora || 12).toISOString(), env: rep['mensual|' + rs + '|' + idM] || null });
       const pcM = periodoQueCerro_(rs, ini);
-      if (pcM) { const idT = pcM.id; reps.push({ tipo: pcM.nombre, per: idT, vence: new Date(ini.getFullYear(), ini.getMonth(), 10, rcfg.hora || 12).toISOString(), env: rep['periodico|' + rs + '|' + idT] || null }); }
+      if (pcM) { const idT = pcM.id; reps.push({ tipo: pcM.nombre, per: idT, vence: new Date(ini.getFullYear(), ini.getMonth(), 10, rcfg.hora || 12).toISOString(), env: repPerEntregado_(rep, rs, idT) || null }); }
       // marcas que arrancaron más tarde (ej. Vice desde el 12/10): no se cuentan los reportes de antes
       const desdeM = REP_DESDE_MARCA[rs] || ''; for (let i = reps.length - 1; i >= 0; i--) if (desdeM && (reps[i].tipo === 'semanal' ? reps[i].per < desdeM : reps[i].per.slice(0, 7) < desdeM.slice(0, 7))) reps.splice(i, 1);
       reps.forEach(r => r.estado = r.env ? (r.env <= r.vence ? 'a tiempo' : 'tarde') : (r.vence < new Date().toISOString() ? 'falta' : 'proximo'));
