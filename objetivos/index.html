@@ -116,7 +116,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // si el navegador mostró una copia vieja de la página, se pide la nueva una sola vez (cambiar VER en cada versión)
-  const VER = '11';
+  const VER = '12';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -185,12 +185,12 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     }
     if (o.meses && o.meses.length) h += '<div class="meses">' + o.meses.map(m => {
       const bajo = m.v != null && o.minMes && !m.parcial && m.v < o.minMes, okm = m.v != null && o.minMes && m.v >= o.minMes;
-      const puede = editableMes(o) && !o.cerrado && !o.corregido;   // 14/12: también se corrige un mes con reporte o de un período cerrado
+      const puede = editableMes(o) && !o.corregido;   // 14/12: también se corrige un mes con reporte o de un período cerrado
       return '<span class="mes' + (m.v == null ? ' falta' : bajo ? ' bajo' : okm ? ' okm' : '') + '" title="' + esc(m.fuente) + '">' + mesN(m.mes) + (o.minMes ? ' · mín. ' + fmt(o.minMes) : '') + '<b>' + (m.v == null ? 'sin reporte' : fmt(m.v)) + '</b>' + (m.parcial ? 'parcial (semanales)' : m.corregido ? 'corregido a mano' : m.aMano ? 'cargado a mano' : '') + (puede ? ' <button data-mes="' + m.mes + '" data-oid="' + esc(o.id) + '">' + (m.v == null ? 'Cargar' : 'Corregir') + '</button>' : '') + '</span>';
     }).join('') + '</div>';
     if (!o.cumplido && o.falta && p.abierto) h += '<div class="hint">Te faltan <b>' + fmt(o.falta) + '</b>' + (o.porMes && o.porMes !== o.falta ? ': unos <b>' + fmt(o.porMes) + ' por mes</b> en lo que queda' : '') + '.' + (o.atrasado ? ' Vas por debajo del ritmo: la pauta vale para este objetivo, coordinalo con Juan (ads).' : '') + '</div>';
     if (o.reels) h += '<div class="reels">' + (o.reels.length ? '<ul>' + o.reels.map(r => '<li>' + (r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">' + esc(r.desc || 'reel') + '</a>' : esc(r.desc || 'reel')) + ' · ' + fmt(r.v) + ' views</li>').join('') + '</ul>' : 'Todavía ningún reel cargado en los reportes llega a ' + fmt(o.umbral) + ' views.') + '<div class="who">Se cuentan los reels de los reportes semanales y mensuales (views orgánicas + pauta).</div></div>';
-    if (o.metrica === 'manual' && !o.cerrado) {
+    if (o.metrica === 'manual') {
       // 14/12/2026: una fila por campaña (o carrusel, etc.): se agregan todas las que haya, el total es cuántas hay
       const que = /carrusel/i.test(o.objetivo) ? 'carrusel' : /reporte/i.test(o.objetivo) ? 'cumplimiento' : 'campaña', L = o.items || [];
       h += '<div class="items">' + (L.length ? '<ul>' + L.map(x => '<li><b>' + esc(x.t) + '</b>' + (x.link ? (/^https?:/.test(x.link) ? ' · <a href="' + esc(x.link) + '" target="_blank" rel="noopener">link</a>' : ' · ' + esc(x.link)) : '') + (x.quien ? ' <span class="who">(' + esc(PERMITIDAS[x.quien] || x.quien) + (x.cuando ? ', ' + new Date(x.cuando).toLocaleDateString('es-AR') : '') + ')</span>' : '') + ' <button class="qi" data-qi="' + esc(x.id) + '" data-qo="' + esc(o.id) + '" title="Quitar">✕</button></li>').join('') + '</ul>' : (o.logrado ? '' : '<div class="who">Todavía no cargaste ninguna.</div>')) +
@@ -202,7 +202,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     // 14/12/2026: si un número está mal, se corrige acá (el total lo puede corregir la social media; la meta, solo el project)
     if (o.corregido) h += '<div class="cnota">✎ Total corregido a mano por ' + esc(PERMITIDAS[o.corregido.quien] || o.corregido.quien) + ' el ' + new Date(o.corregido.cuando).toLocaleDateString('es-AR') + (o.corregido.nota ? ': ' + esc(o.corregido.nota) : '') + '</div>';
     if (o.metaCorr) h += '<div class="cnota">✎ Meta cambiada por ' + esc(PERMITIDAS[o.metaCorr.quien] || o.metaCorr.quien) + ' el ' + new Date(o.metaCorr.cuando).toLocaleDateString('es-AR') + '</div>';
-    if (!o.cerrado) h += '<div class="corr">' + (!o.manual ? '<button data-ctot="' + esc(o.id) + '">✎ ' + (o.corregido ? 'Cambiar o quitar la corrección del total' : 'El total está mal: corregirlo') + '</button>' : '') +
+    h += '<div class="corr">' + (!o.manual ? '<button data-ctot="' + esc(o.id) + '">✎ ' + (o.corregido ? 'Cambiar o quitar la corrección del total' : 'El total está mal: corregirlo') + '</button>' : '') +
       (S.data.project ? '<button data-cmeta="' + esc(o.id) + '">✎ Cambiar la meta' + (o.minMes != null ? ' o el mínimo por mes' : '') + '</button>' : '') + '</div>';
     return h + '</div></div></div></div>';
   }

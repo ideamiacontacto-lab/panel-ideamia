@@ -4878,7 +4878,7 @@ function okrCalcular_(o, reps, man, hoyS, manMes) {
   const r = { id: o.id, objetivo: o.objetivo, metrica: o.metrica, meta: o.meta, minMes: o.minMes, umbral: o.umbral, nota: o.nota, manual: false };
   const anot = man[o.id] || null;
   const desdeAuto = o.baseHasta && o.baseHasta >= o.desde ? Utilities.formatDate(new Date(new Date(o.baseHasta + 'T12:00:00').getTime() + 864e5), TZ, 'yyyy-MM-dd') : o.desde;
-  if (o.cerrado) { r.logrado = o.meta; r.cumplido = true; r.cerrado = true; }
+  if (o.cerrado) { r.logrado = o.meta; r.cumplido = true; r.cerrado = true; if (anot && anot.items) r.items = anot.items; }
   else if (o.metrica === 'seg_netos' || o.metrica === 'contactos' || o.metrica === 'alcance_suma') {
     const meses = okrPorMes_(reps, o.marca, o.metrica, desdeAuto, o.hasta, manMes).filter(m => m.mes <= hoyS.slice(0, 7));
     // si lo acumulado ("base") llega hasta la mitad de un mes, de ese mes se cuenta solo la parte que falta (proporcional a los días)
@@ -4921,7 +4921,7 @@ function okrCalcular_(o, reps, man, hoyS, manMes) {
     r.cumplido = r.logrado != null && r.logrado >= o.meta;
   }
   // total corregido a mano (cualquier objetivo que no sea de los que ya se anotan a mano)
-  if (!r.manual && !o.cerrado && anot && anot.total) {
+  if (!r.manual && anot && anot.total) {   // 14/12: también en los marcados cerrados en la planilla
     r.logrado = anot.v; r.corregido = { quien: anot.quien, cuando: anot.cuando, nota: anot.nota || '' };
     const llego = r.logrado >= o.meta; r.cumplido = llego && (!o.minMes || o.hasta < hoyS); r.enCamino = llego && !r.cumplido; r.faltanDatos = [];
   }
