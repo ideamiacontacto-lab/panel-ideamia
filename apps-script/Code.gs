@@ -4907,6 +4907,7 @@ function okrCalcular_(o, reps, man, hoyS, manMes) {
   } else {   // alcance_esp y manual: lo anota la social media
     r.manual = true;
     if (anot) { r.logrado = anot.v; r.anotado = { quien: anot.quien, cuando: anot.cuando, nota: anot.nota || '' }; }
+    if (anot && anot.items) { r.items = anot.items; r.logrado = anot.items.length; }   // 14/12/2026: lista (una por campaña), cuenta cuántas hay
     // espectadores del período: si se cargó el reporte trimestral / semestral de ese mismo período, vale su "alcance total"
     if (o.metrica === 'alcance_esp') {
       const per = reps.filter(x => x.tipo === 'periodico' && x.marca === o.marca).filter(x => {
@@ -4994,6 +4995,18 @@ function okrAnotar_(b, quien, esProject) {
   const lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
     const g = leerJson_('OKR_FILE_ID', 'panel-ideamia-okr.json'); g.v = g.v || {}; g.mes = g.mes || {}; g.hist = g.hist || []; g.metas = g.metas || {};
+    // 14/12/2026 (Joaquín: "deja poner 1 sola y tiene más de 1"): los objetivos a mano (campañas, carruseles) son una lista
+    if (b.item || b.quitarItem) {
+      if (o.metrica !== 'manual') return { error: 'datos', mensaje: 'Este objetivo no lleva lista' };
+      const a = g.v[o.id] = g.v[o.id] || { v: 0 };
+      if (!a.items) { a.items = []; const n0 = Math.round(okrNum_(a.v) || 0); for (let i = 0; i < n0; i++) a.items.push({ id: 'it' + i + Date.now().toString(36), t: i === 0 && a.nota ? a.nota : 'Cargada antes', quien: a.quien || '', cuando: a.cuando || '' }); }
+      if (b.quitarItem) a.items = a.items.filter(x => x.id !== String(b.quitarItem));
+      else { const t = String((b.item || {}).t || '').trim().slice(0, 150), link = String((b.item || {}).link || '').trim().slice(0, 300); if (!t) return { error: 'datos', mensaje: 'Poné el nombre' };
+        a.items.push({ id: 'it' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: t, link: link, quien: norm_(quien), cuando: new Date().toISOString() }); }
+      a.v = a.items.length; a.quien = norm_(quien); a.cuando = new Date().toISOString(); delete a.nota;
+      g.hist.push({ id: o.id, v: a.v, quien: norm_(quien), cuando: a.cuando }); g.hist = g.hist.slice(-500);
+      guardarJson_('OKR_FILE_ID', 'panel-ideamia-okr.json', g); return { ok: true };
+    }
     if (b.meta) {
       if (b.borrar) delete g.metas[o.id];
       else { const mt = okrNum_(b.valor); if (mt == null) return { error: 'datos', mensaje: 'Falta la meta' }; const mn = String(b.minMes == null ? '' : b.minMes).trim();

@@ -84,6 +84,7 @@ h1{font:400 40px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;margin:4px 0 2px
 .btn.g{background:var(--c3);color:var(--tx)}
 .who{font-size:11.5px;color:var(--mu);margin-top:6px}
 .corr{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}.corr button{background:none;border:0;padding:0;color:var(--y);font-weight:600;font-size:12.5px;cursor:pointer}
+.items ul{margin:10px 0 0;padding-left:18px}.items li{margin:4px 0;font-size:13.5px}.items .qi{background:none;border:0;color:var(--mu);cursor:pointer;font-size:12px;padding:0 4px}.items .qi:hover{color:var(--bad)}
 .cnota{font-size:12px;color:var(--y);margin-top:6px}.modal .box textarea,.modal .box input{width:100%;box-sizing:border-box;margin-top:8px}
 .todo{display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px}.todo button{background:none;border:0;color:var(--mu);font-size:12.5px;padding:4px 6px}.todo button:hover{color:var(--tx)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}.ayuda{font-size:13px;padding:8px 12px;flex:none}.modal .box p{font-size:14px;color:#d6d6d6;line-height:1.5;margin:8px 0}
@@ -115,7 +116,7 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // si el navegador mostró una copia vieja de la página, se pide la nueva una sola vez (cambiar VER en cada versión)
-  const VER = '10';
+  const VER = '11';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -189,7 +190,12 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
     }).join('') + '</div>';
     if (!o.cumplido && o.falta && p.abierto) h += '<div class="hint">Te faltan <b>' + fmt(o.falta) + '</b>' + (o.porMes && o.porMes !== o.falta ? ': unos <b>' + fmt(o.porMes) + ' por mes</b> en lo que queda' : '') + '.' + (o.atrasado ? ' Vas por debajo del ritmo: la pauta vale para este objetivo, coordinalo con Juan (ads).' : '') + '</div>';
     if (o.reels) h += '<div class="reels">' + (o.reels.length ? '<ul>' + o.reels.map(r => '<li>' + (r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">' + esc(r.desc || 'reel') + '</a>' : esc(r.desc || 'reel')) + ' · ' + fmt(r.v) + ' views</li>').join('') + '</ul>' : 'Todavía ningún reel cargado en los reportes llega a ' + fmt(o.umbral) + ' views.') + '<div class="who">Se cuentan los reels de los reportes semanales y mensuales (views orgánicas + pauta).</div></div>';
-    if (o.manual && !o.cerrado && !p.terminado) {
+    if (o.metrica === 'manual' && !o.cerrado) {
+      // 14/12/2026: una fila por campaña (o carrusel, etc.): se agregan todas las que haya, el total es cuántas hay
+      const que = /carrusel/i.test(o.objetivo) ? 'carrusel' : /reporte/i.test(o.objetivo) ? 'cumplimiento' : 'campaña', L = o.items || [];
+      h += '<div class="items">' + (L.length ? '<ul>' + L.map(x => '<li><b>' + esc(x.t) + '</b>' + (x.link ? (/^https?:/.test(x.link) ? ' · <a href="' + esc(x.link) + '" target="_blank" rel="noopener">link</a>' : ' · ' + esc(x.link)) : '') + (x.quien ? ' <span class="who">(' + esc(PERMITIDAS[x.quien] || x.quien) + (x.cuando ? ', ' + new Date(x.cuando).toLocaleDateString('es-AR') : '') + ')</span>' : '') + ' <button class="qi" data-qi="' + esc(x.id) + '" data-qo="' + esc(o.id) + '" title="Quitar">✕</button></li>').join('') + '</ul>' : (o.logrado ? '' : '<div class="who">Todavía no cargaste ninguna.</div>')) +
+        '<div class="anot"><input class="t" placeholder="Nombre de la ' + que + ' (ej.: Navidad)" data-it="' + esc(o.id) + '"><input class="t" placeholder="Link o nota (opcional)" data-il="' + esc(o.id) + '"><button class="btn" data-ia="' + esc(o.id) + '">＋ Agregar ' + que + '</button></div></div>';
+    } else if (o.manual && !o.cerrado && !p.terminado) {
       h += '<div class="anot"><input class="n" inputmode="decimal" placeholder="' + (o.metrica === 'alcance_esp' ? 'Espectadores' : 'Cuántas') + '" data-v="' + esc(o.id) + '" value="' + (o.logrado != null ? esc(o.logrado) : '') + '"><input class="t" placeholder="Nota (link, captura, campaña)" data-n="' + esc(o.id) + '" value="' + esc(o.anotado ? o.anotado.nota : '') + '"><button class="btn" data-g="' + esc(o.id) + '">Guardar</button></div>';
       if (o.anotado) h += '<div class="who">Cargado por ' + esc(PERMITIDAS[o.anotado.quien] || o.anotado.quien) + ' el ' + new Date(o.anotado.cuando).toLocaleDateString('es-AR') + '</div>';
     }
@@ -284,6 +290,11 @@ if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.
       let t; track.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => { const i = Math.round(track.scrollLeft / (track.clientWidth + 16)); if (i !== (S.per[m.slug] || 0)) marcar(i); }, 90); }, { passive: true });
     }
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = e => { e.stopPropagation(); cargarMes(b.dataset.oid, b.dataset.mes); });
+    app.querySelectorAll('[data-ia]').forEach(b => b.onclick = async e => { e.stopPropagation(); const id = b.dataset.ia, t = app.querySelector('[data-it="' + CSS.escape(id) + '"]').value.trim(), l = app.querySelector('[data-il="' + CSS.escape(id) + '"]').value.trim();
+      if (!t) return toast('Poné el nombre'); b.disabled = true; b.textContent = 'Guardando…';
+      try { await enviar({ id: id, item: { t: t, link: l } }); toast('Agregada'); cargar(true); } catch (er) { toast('No se guardó: ' + er.message); b.disabled = false; b.textContent = '＋ Agregar'; } });
+    app.querySelectorAll('[data-qi]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm('¿Quitar "' + b.parentElement.querySelector('b').textContent + '"?')) return; b.disabled = true;
+      try { await enviar({ id: b.dataset.qo, quitarItem: b.dataset.qi }); toast('Quitada'); cargar(true); } catch (er) { toast('No se quitó: ' + er.message); b.disabled = false; } });
     app.querySelectorAll('[data-ctot]').forEach(b => b.onclick = e => { e.stopPropagation(); corregirTotal(b.dataset.ctot); });
     app.querySelectorAll('[data-cmeta]').forEach(b => b.onclick = e => { e.stopPropagation(); cambiarMeta(b.dataset.cmeta); });
     app.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
