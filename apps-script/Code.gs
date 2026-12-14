@@ -4790,8 +4790,12 @@ function okrDefs_() {
     .map(o => ({ id: String(o.id).trim(), marca: String(o.marca).trim(), periodo: String(o.periodo || '').trim(), tipo: norm_(String(o.tipo || 'trimestral')),
       desde: okrFecha_(o.desde), hasta: okrFecha_(o.hasta), objetivo: String(o.objetivo || ''), metrica: norm_(String(o.metrica)).replace(/ /g, '_'),
       meta: okrNum_(o.meta), minMes: okrNum_(o.minimo_mes), umbral: okrNum_(o.umbral), base: okrNum_(o.base) || 0, baseHasta: okrFecha_(o.base_hasta),
-      peso: okrNum_(o.peso), cerrado: /^(si|sí|x|ok|cumplido)$/i.test(String(o.cerrado || '').trim()), nota: String(o.nota || '') }));
+      peso: okrNum_(o.peso), cerrado: /^(si|sí|x|ok|cumplido)$/i.test(String(o.cerrado || '').trim()), nota: String(o.nota || '') }))
+    .map(o => { const c = okrMetasCorr_()[o.id]; if (c) { if (c.meta != null) o.meta = c.meta; if (c.minMes !== undefined) o.minMes = c.minMes; o.metaCorr = { quien: c.quien, cuando: c.cuando }; } return o; });
 }
+/* 14/12/2026 (Joaquín: "hay números que están mal, permití que puedan editarlos"): metas corregidas desde la página, sin tocar la planilla. */
+let OKR_METAS_CORR_ = null;
+function okrMetasCorr_() { if (!OKR_METAS_CORR_) { try { OKR_METAS_CORR_ = leerJson_('OKR_FILE_ID', 'panel-ideamia-okr.json').metas || {}; } catch (e) { OKR_METAS_CORR_ = {}; } } return OKR_METAS_CORR_; }
 /* Reportes vivos (sin los dados de baja; si se corrigió, queda el último): [{tipo, marca, periodo, enviado, d}] */
 function okrReportes_() {
   const c = CacheService.getScriptCache(), hit = c.get('okrrep'); if (hit) return JSON.parse(hit);
@@ -4843,6 +4847,8 @@ function okrPorMes_(reps, marca, metrica, desde, hasta, manMes) {
   const mias = reps.filter(r => r.marca === marca);
   return meses.map(mes => {
     const men = mias.filter(r => r.tipo === 'mensual' && r.periodo === mes)[0];
+    const amC = (manMes || {})[marca + '|' + (/^alcance/.test(metrica) ? 'alcance' : metrica === 'seg_nuevos' ? 'seg_netos' : metrica) + '|' + mes];
+    if (amC && amC.c && metrica !== 'seg_nuevos') return { mes: mes, v: amC.v, fuente: 'corregido a mano por ' + amC.quien + (amC.nota ? ' (' + amC.nota + ')' : ''), aMano: true, corregido: true };
     // seg_nuevos: los seguidores que entraron en el mes, sin restar las bajas (para la conversión, pedido de Joaquín 17/10/2026)
     const val = r => metrica === 'seg_netos' ? (okrNum_(r.d.seg_sumados) || 0) - (okrNum_(r.d.seg_perdidos) || 0) : metrica === 'seg_nuevos' ? okrNum_(r.d.seg_sumados)
       : metrica === 'contactos' ? okrNum_(r.d.m_contactos) : /^alcance/.test(metrica) ? okrNum_(r.d.m_alc_total) : null;
@@ -4913,6 +4919,12 @@ function okrCalcular_(o, reps, man, hoyS, manMes) {
     }
     r.cumplido = r.logrado != null && r.logrado >= o.meta;
   }
+  // total corregido a mano (cualquier objetivo que no sea de los que ya se anotan a mano)
+  if (!r.manual && !o.cerrado && anot && anot.total) {
+    r.logrado = anot.v; r.corregido = { quien: anot.quien, cuando: anot.cuando, nota: anot.nota || '' };
+    const llego = r.logrado >= o.meta; r.cumplido = llego && (!o.minMes || o.hasta < hoyS); r.enCamino = llego && !r.cumplido; r.faltanDatos = [];
+  }
+  if (o.metaCorr) r.metaCorr = o.metaCorr;
   // ritmo: cuánto debería llevar hoy si avanzara parejo
   const t0 = new Date(o.desde + 'T00:00:00').getTime(), t1 = new Date(o.hasta + 'T23:59:59').getTime(), ahora = new Date(hoyS + 'T12:00:00').getTime();
   r.avanceTiempo = Math.max(0, Math.min(1, (ahora - t0) / (t1 - t0)));
@@ -4950,6 +4962,7 @@ function okrVista_(quien, esProject) {
       // del mismo período. Si falta alguno de los dos números, queda el cálculo mes a mes de okrCalcular_ como aproximación.
       const segO = objetivos.filter(x => x.metrica === 'seg_netos')[0], alcO = objetivos.filter(x => /^alcance/.test(x.metrica))[0];
       objetivos.filter(x => x.metrica === 'conversion').forEach(x => {
+        if (x.corregido) return;   // corregida a mano: manda ese número
         if (!segO || !alcO || segO.logrado == null || !alcO.logrado) { x.aproximado = true; return; }
         x.logrado = Math.round(segO.logrado / alcO.logrado * 1000) / 10; x.faltanDatos = [];
         x.calculo = 'Seguidores netos del período (' + Math.round(segO.logrado).toLocaleString('es-AR') + ') ÷ alcance del período (' + Math.round(alcO.logrado).toLocaleString('es-AR') + ')';
@@ -4975,20 +4988,29 @@ function okrAnotar_(b, quien, esProject) {
   if (!esProject && (!m || m.sm !== norm_(quien))) return { error: 'permiso', mensaje: 'Solo la social media de la marca puede anotar sus objetivos' };
   // dato de un mes sin reporte mensual (seguidores netos, contactos, alcance): lo carga la social media y vale hasta que llegue el reporte
   const porMes = /^\d{4}-\d{2}$/.test(String(b.mes || ''));
-  if (porMes ? ['seg_netos', 'contactos', 'alcance_suma'].indexOf(o.metrica) < 0 : ['alcance_esp', 'manual'].indexOf(o.metrica) < 0) return { error: 'datos', mensaje: 'Este objetivo se calcula solo con los reportes' };
+  // 14/12/2026: también se puede corregir un número mal (mes con reporte, o el total) y el project cambia la meta
+  if (b.meta && !esProject) return { error: 'permiso', mensaje: 'La meta la cambia solo el project' };
+  if (!b.meta && !b.total && (porMes ? ['seg_netos', 'contactos', 'alcance_suma'].indexOf(o.metrica) < 0 : ['alcance_esp', 'manual'].indexOf(o.metrica) < 0)) return { error: 'datos', mensaje: 'Este objetivo se calcula solo con los reportes' };
   const lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
-    const g = leerJson_('OKR_FILE_ID', 'panel-ideamia-okr.json'); g.v = g.v || {}; g.mes = g.mes || {}; g.hist = g.hist || [];
+    const g = leerJson_('OKR_FILE_ID', 'panel-ideamia-okr.json'); g.v = g.v || {}; g.mes = g.mes || {}; g.hist = g.hist || []; g.metas = g.metas || {};
+    if (b.meta) {
+      if (b.borrar) delete g.metas[o.id];
+      else { const mt = okrNum_(b.valor); if (mt == null) return { error: 'datos', mensaje: 'Falta la meta' }; const mn = String(b.minMes == null ? '' : b.minMes).trim();
+        g.metas[o.id] = { meta: mt, minMes: mn === '' ? null : okrNum_(mn), quien: norm_(quien), cuando: new Date().toISOString() }; }
+      g.hist.push({ id: 'meta:' + o.id, v: b.borrar ? null : okrNum_(b.valor), quien: norm_(quien), cuando: new Date().toISOString() }); g.hist = g.hist.slice(-500);
+      guardarJson_('OKR_FILE_ID', 'panel-ideamia-okr.json', g); return { ok: true };
+    }
     const v = b.borrar ? null : okrNum_(b.valor);
     if (!b.borrar && v == null) return { error: 'datos', mensaje: 'Falta el número' };
     if (porMes) {
       const k = o.marca + '|' + (o.metrica === 'alcance_suma' ? 'alcance' : o.metrica) + '|' + b.mes;
-      if (b.borrar) delete g.mes[k]; else g.mes[k] = { v: v, quien: norm_(quien), cuando: new Date().toISOString() };
+      if (b.borrar) delete g.mes[k]; else g.mes[k] = { v: v, quien: norm_(quien), cuando: new Date().toISOString(), c: b.corregir ? 1 : undefined, nota: String(b.nota || '').slice(0, 200) || undefined };
       g.hist.push({ id: k, v: v, quien: norm_(quien), cuando: new Date().toISOString() }); g.hist = g.hist.slice(-500);
       guardarJson_('OKR_FILE_ID', 'panel-ideamia-okr.json', g);
       return { ok: true };
     }
-    if (b.borrar) delete g.v[o.id]; else g.v[o.id] = { v: v, quien: norm_(quien), cuando: new Date().toISOString(), nota: String(b.nota || '').slice(0, 300) };
+    if (b.borrar) delete g.v[o.id]; else g.v[o.id] = { v: v, quien: norm_(quien), cuando: new Date().toISOString(), nota: String(b.nota || '').slice(0, 300), total: b.total ? 1 : undefined };
     g.hist.push({ id: o.id, v: v, quien: norm_(quien), cuando: new Date().toISOString() }); g.hist = g.hist.slice(-500);
     guardarJson_('OKR_FILE_ID', 'panel-ideamia-okr.json', g);
     return { ok: true };
