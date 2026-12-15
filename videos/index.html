@@ -118,7 +118,8 @@ a.pill:hover{filter:brightness(1.25)}
     app.querySelector('#ent').onclick = ent; k.onkeydown = e => { if (e.key === 'Enter') ent(); };
   }
   // 10/12 (Joaquín): Bauti y Lu usan la misma clave del equipo; para ver sus videos y montos cada uno tiene además una clave personal
-  function pinForm(crear, msg) {
+  async function pinForm(crear, msg) {
+    if (!S.equipo) { try { const r = await fetch(C.API_URL + '?action=equipo', { cache: 'no-store' }).then(r => r.json()); S.equipo = (r.equipo || []).filter(p => /film|audiovis|project|direcc|creativ/i.test(p.rol)); } catch (e) { S.equipo = []; } }
     const nom = ((S.equipo || []).find(p => p.clave === S.persona) || {}).nombre || S.persona;
     app.innerHTML = '<div class="gate"><div class="kick">Ideamia</div><h1>Vi<b>deos</b></h1><p class="sub">' + esc(nom) + ', ' + (crear ? 'creá tu <b>clave personal</b>. Es solo tuya: con ella nadie más del equipo ve tus videos ni lo que cobrás. Anotala, la vas a usar cada vez que entres desde otra compu.' : esc(msg || 'poné tu clave personal')) + '</p>' +
       '<input id="pn" type="password" placeholder="' + (crear ? 'Clave personal nueva (4 o más)' : 'Clave personal') + '" autocomplete="' + (crear ? 'new-password' : 'current-password') + '">' + (crear ? '<input id="pn2" type="password" placeholder="Repetila" autocomplete="new-password">' : '') +
@@ -150,6 +151,7 @@ a.pill:hover{filter:brightness(1.25)}
   function guardar(r) { S.data = r; lsSet('vid:cache:' + S.persona, JSON.stringify(r)); }
   async function enviar(body) {
     const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'videos', k: clave(), persona: S.persona, pin: lsGet('vid:pin:' + S.persona) || '' }, body)) }).then(r => r.json());
+    if (r.error === 'pin' || r.error === 'pin_crear') { document.querySelectorAll('.modal').forEach(z => z.remove()); S.data = null; lsSet('vid:pin:' + S.persona, ''); lsSet('vid:cache:' + S.persona, ''); pinForm(r.error === 'pin_crear', r.mensaje); throw new Error(r.mensaje || 'Poné tu clave personal'); }
     if (r.error) throw new Error(r.mensaje || r.error);
     guardar(r); pintar(); return r;
   }
@@ -222,11 +224,11 @@ a.pill:hover{filter:brightness(1.25)}
         tipo === 'cob' ? (vence ? '<span class="pill bad">Se pagaba el ' + dm(x.fechaPago) + '</span>' : '<span class="pill y">Se paga el ' + dia(x.fechaPago) + '</span>') : '',
         tipo === 'pag' ? '<span class="pill ok">Pagado el ' + dm(x.pagado) + '</span>' : '',
         tipo === 'prod' && !x.card ? '<span class="pill">Lo aprueba Joaquín</span>' : '',
-        x.guion ? '<a class="pill b" href="' + esc(x.guion) + '" target="_blank" rel="noopener">📝 Guion</a>' : '',
-        x.trello ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
+        /^https?:\/\//i.test(x.guion || '') ? '<a class="pill b" href="' + esc(x.guion) + '" target="_blank" rel="noopener">📝 Guion</a>' : '',
+        /^https?:\/\//i.test(x.trello || '') ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
       const m = tipo === 'hacer' ? '' : x.monto ? '<div class="m">' + plata(x.monto) + '</div>' : '<div class="m v">sin monto</div>';
       const acc = tipo === 'hacer' ? (x.card ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button> ') + '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
-        : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>' +
+        : (tipo === 'pag' && !P ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>') +
           (P && tipo === 'prod' ? '<button class="btn ok sm" data-apr="' + esc(x.id) + '">Aprobar</button>' : '') +
           (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
       return '<div class="fila">' + izq + '<div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills">' + pills + '</div>' + (x.obs ? '<div class="obs">' + esc(x.obs) + '</div>' : '') + '</div>' + m + '<div class="ac">' + acc + '</div></div>';
@@ -272,7 +274,7 @@ a.pill:hover{filter:brightness(1.25)}
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
     app.querySelector('#extra').onclick = () => editar(null);
     app.querySelectorAll('[data-pinb]').forEach(a => a.onclick = async e => { e.preventDefault(); const k = a.dataset.pinb; if (!confirm('¿Borrar la clave personal de ' + nomPers(k) + '? La próxima vez que entre va a crear una nueva.')) return; try { await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'videos', op: 'pinBorrar', quien: k, k: clave(), persona: S.persona }) }).then(r => r.json()).then(r => { if (r.error) throw new Error(r.mensaje || r.error); }); toast('Listo: la crea de nuevo al entrar'); cargar(); } catch (er) { toast(er.message); } });
-    if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null);
+    if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null, true);   // 15/12: para hacer = sin fecha de producción
     const it = id => D.items.find(x => x.id === id);
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
@@ -300,8 +302,8 @@ a.pill:hover{filter:brightness(1.25)}
     };
   }
   function formatoPlata(inp) { const f = () => { const n = inp.value.replace(/\D/g, ''); inp.value = n ? '$ ' + Number(n).toLocaleString('es-AR') : ''; }; inp.oninput = f; f(); }
-  function editar(x0) {
-    const D = S.data, P = D.esProj, nuevo = !x0, x = Object.assign({ tipo: 'extra', marca: '', mnombre: '', titulo: '', producido: D.hoy, monto: '', obs: '', guion: '', quien: S.ver || (P ? (D.personas[0] || {}).clave : D.yo.clave) }, x0 || {});
+  function editar(x0, paraHacer) {
+    const D = S.data, P = D.esProj, nuevo = !x0, x = Object.assign({ tipo: 'extra', marca: '', mnombre: '', titulo: '', producido: paraHacer ? '' : D.hoy, monto: '', obs: '', guion: '', quien: S.ver || (P ? (D.personas[0] || {}).clave : D.yo.clave) }, x0 || {});
     const deTrello = !!x.card, otra = !x.marca && !!x.mnombre;
     const mios = P ? D.marcas : D.marcas.filter(m => ((D.personas.find(p => p.clave === D.yo.clave) || {}).marcas || []).indexOf(m.slug) >= 0);
     const resto = D.marcas.filter(m => mios.indexOf(m) < 0);

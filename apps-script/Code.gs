@@ -3801,6 +3801,7 @@ function videosAccion_(b, clave) {
         x.marca = cat.marcas.some(m => m.slug === b.marca) ? b.marca : ''; x.mnombre = x.marca ? '' : t(b.mnombre, 60); if (b.entrega !== undefined) x.entrega = fecha(b.entrega);   // extras pendientes: para cuándo hay que entregarlo
         if (!x.titulo) { g.l = g.l.filter(z => z !== x); return { error: 'datos', mensaje: 'Poné qué es' }; }
       }
+      if (esProj && b.quien && films.some(z => z.clave === b.quien)) x.quien = b.quien;   // 15/12: el project puede cambiar de filmmaker un video ya cargado
       if (b.producido !== undefined) x.producido = fecha(b.producido);
       if (esProj && b.monto !== undefined) x.monto = vidMonto_(b.monto);
       if (b.obs !== undefined) x.obs = t(b.obs, 300);
