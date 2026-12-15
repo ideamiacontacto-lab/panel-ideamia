@@ -294,7 +294,7 @@ a.pill:hover{filter:brightness(1.25)}
     m.querySelector('[data-x]').onclick = () => m.remove();
     m.querySelector('#ok').onclick = async e => {
       if (!f.value) return m.querySelector('#er').textContent = 'Poné la fecha';
-      if (!mo.value.replace(/\D/g, '')) return m.querySelector('#er').textContent = 'Poné el monto';
+      if (S.data.esProj && !mo.value.replace(/\D/g, '')) return m.querySelector('#er').textContent = 'Poné el monto';   // 15/12: al filmmaker no se le pide (lo carga Joaquín)
       e.target.disabled = true;
       try { await enviar({ op: 'producido', id: x.id, fecha: f.value, monto: S.data.esProj ? mo.value : undefined, obs: m.querySelector('#ob').value }); m.remove(); toast('✓ Producido'); } catch (er) { e.target.disabled = false; m.querySelector('#er').textContent = er.message; }
     };
