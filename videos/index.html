@@ -119,7 +119,7 @@ a.pill:hover{filter:brightness(1.25)}
   }
   // 10/12 (Joaquín): Bauti y Lu usan la misma clave del equipo; para ver sus videos y montos cada uno tiene además una clave personal
   function pinForm(crear, msg) {
-    const nom = (S.equipo.find(p => p.clave === S.persona) || {}).nombre || S.persona;
+    const nom = ((S.equipo || []).find(p => p.clave === S.persona) || {}).nombre || S.persona;
     app.innerHTML = '<div class="gate"><div class="kick">Ideamia</div><h1>Vi<b>deos</b></h1><p class="sub">' + esc(nom) + ', ' + (crear ? 'creá tu <b>clave personal</b>. Es solo tuya: con ella nadie más del equipo ve tus videos ni lo que cobrás. Anotala, la vas a usar cada vez que entres desde otra compu.' : esc(msg || 'poné tu clave personal')) + '</p>' +
       '<input id="pn" type="password" placeholder="' + (crear ? 'Clave personal nueva (4 o más)' : 'Clave personal') + '" autocomplete="' + (crear ? 'new-password' : 'current-password') + '">' + (crear ? '<input id="pn2" type="password" placeholder="Repetila" autocomplete="new-password">' : '') +
       '<button class="btn y" id="pok">' + (crear ? 'Crear y entrar' : 'Entrar') + '</button><p class="sub" style="font-size:12.5px">' + (crear ? '' : '¿Te la olvidaste? Pedile a Joaquín que la borre y creás una nueva. ') + '<a href="#" id="otra">No soy ' + esc(nom) + '</a></p></div>';
