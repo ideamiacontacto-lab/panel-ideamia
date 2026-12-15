@@ -3788,7 +3788,8 @@ function videosAccion_(b, clave) {
     if (x && !esProj && x.quien !== clave) return { error: 'permiso', mensaje: 'Ese video es de otra persona' };
     if (x && x.pagado && !esProj) return { error: 'permiso', mensaje: 'Ya está pagado: si hay que cambiar algo, avisale a Joaquín' };
     if (op === 'producido') {
-      x.producido = fecha(b.fecha) || ymd_(hoyAR_()); if (esProj && b.monto != null && b.monto !== '') x.monto = vidMonto_(b.monto);   // 10/12 (Joaquín): el monto lo pone solo el project if (b.obs != null) x.obs = t(b.obs, 300);
+      x.producido = fecha(b.fecha) || ymd_(hoyAR_()); if (esProj && b.monto != null && b.monto !== '') x.monto = vidMonto_(b.monto);
+      if (b.obs != null) x.obs = t(b.obs, 300);   // 10/12 (Joaquín): el monto lo pone solo el project; 15/12: la nota quedaba adentro del comentario y no se guardaba
     } else if (op === 'guardar') {
       if (!x) {
         const quien = esProj && films.some(z => z.clave === b.quien) ? b.quien : clave;
