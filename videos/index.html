@@ -85,6 +85,14 @@ a.pill:hover{filter:brightness(1.25)}
 <script>
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
+  // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
+  const VER = '2';
+  try {
+    fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+      const m = /const VER = '(\d+)'/.exec(t);
+      if (m && m[1] !== VER && sessionStorage.getItem('vid:recargo') !== m[1]) { sessionStorage.setItem('vid:recargo', m[1]); const q = new URLSearchParams(location.search); q.set('v', m[1]); location.replace(location.pathname + '?' + q.toString()); }
+    }).catch(() => {});
+  } catch (e) {}
   const lsGet = k => { try { const v = localStorage.getItem(k); return v == null ? '' : v; } catch (e) { return ''; } };
   const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
   const jget = k => { const v = lsGet(k); try { return v ? JSON.parse(v) : ''; } catch (e) { return v; } };
