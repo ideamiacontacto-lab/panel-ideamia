@@ -292,7 +292,7 @@ function planCalentar_(t0) {
   for (const p of quienes) {
     if (Date.now() - t0 > 4.5 * 60 * 1000) return;
     const ko = 'okr:' + p.clave + ':' + (P.getProperty('OKR_VER') || ''); if (!forzar && CacheService.getScriptCache().get(ko)) continue;
-    try { const ov = okrVista_(p.clave, /project/i.test(p.rol)), sv = JSON.stringify(ov); if (sv.length < 95000) CacheService.getScriptCache().put(ko, sv, 1500); } catch (e) {}
+    try { cachePut_(ko, okrVista_(p.clave, /project/i.test(p.rol)), 1500); } catch (e) {}
   }
 }
 const PLAN_ACCIONES = ['planmes', 'planb', 'campana', 'ficha', 'pauta', 'okrAnotar', 'agente', 'planCheck'];   // solo lo que cambia el plan (los tildes del día no: si no, el cache no duraba nada)
@@ -1175,12 +1175,12 @@ function diagnosticoEquipoSM() {
 }
 
 /* ---------------- paneles listos (se arman al actualizar; abrir la web solo suma lo tildado) ---------------- */
-function cachePut_(k, obj) {
+function cachePut_(k, obj, ttl) {
   const s = JSON.stringify(obj), c = CacheService.getScriptCache(), tam = 45000, m = {};
   const n = Math.ceil(s.length / tam);
   for (let i = 0; i < n; i++) m[k + ':' + i] = s.substr(i * tam, tam);
   m[k] = String(n);
-  c.putAll(m, 21600);
+  c.putAll(m, ttl || 21600);
 }
 function cacheGet_(k) {
   const c = CacheService.getScriptCache(), n = Number(c.get(k) || 0);
@@ -3594,6 +3594,13 @@ function anualSalida_(datos, misMarcas, hoy, snap) {
 }
 /* Cumpleaños de una marca: la tarjeta que se llama "Cumpleaños…" en la lista "Datos de la marca" (o en Recursos Corporativos) del SCL.
    Una línea por persona: "28/1 Guido" o "05/01 Villamonte Gustavo". Van al calendario anual como un tipo aparte (nivel 5). */
+/* 16/12/2026: para el Calendario alcanzan las tarjetas de cumpleaños; se guardan aparte (la foto entera de Trello pesa mucho y se leía de Drive en cada carga) */
+function cumplesSnap_() {
+  const gen = String(leerSnapLiviano_().generado || ''), k = 'cumples:' + gen.slice(0, 19), hit = cacheGet_(k); if (hit) return hit;
+  const s = snapshot_(), r = { cards: (s.cards || []).filter(c => (c.cat === 'datos' || c.cat === 'recursos') && /cumple/.test(norm_(c.n))) };
+  try { cachePut_(k, r, 21600); } catch (e) {}
+  return r;
+}
 function cumplesMarca_(snap, slug) {
   const L = ((snap || {}).cards || []).filter(c => (c.cat === 'datos' || c.cat === 'recursos') && c.m[0] === slug && /cumple/.test(norm_(c.n))).sort((a, b) => (a.cat === 'datos' ? 0 : 1) - (b.cat === 'datos' ? 0 : 1));
   const items = [];
@@ -3615,7 +3622,8 @@ function cumplesMarca_(snap, slug) {
    Guardado en panel-ideamia-calplan.json: { marcas: { slug: { items: [...] } } }. */
 const CALPLAN_BRAIN_DIAS = 45;
 const CALPLAN_NIV = { 1: 'Campaña mayor', 2: 'Campaña especial', 3: 'Publicación o historias', 4: 'Mención eventual' };
-function calPlanLeer_() { const g = leerJsonSeguro_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return g; }
+let CALPLAN_MEMO_ = null;   // 16/12/2026: se leía de Drive dos veces por marca en cada carga del Calendario (18 lecturas); ahora una por pedido
+function calPlanLeer_() { if (CALPLAN_MEMO_) return CALPLAN_MEMO_; const g = leerJsonSeguro_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json'); g.marcas = g.marcas || {}; return (CALPLAN_MEMO_ = g); }
 function calPlanMarca_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => !x.borrar).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))); } catch (e) { return []; } }
 function calPendBorrar_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}).items || []).filter(x => x.borrar).length; } catch (e) { return 0; } }
 function calFechaD_(ymd) { const p = String(ymd).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); }
@@ -4800,7 +4808,7 @@ let OKR_METAS_CORR_ = null;
 function okrMetasCorr_() { if (!OKR_METAS_CORR_) { try { OKR_METAS_CORR_ = leerJson_('OKR_FILE_ID', 'panel-ideamia-okr.json').metas || {}; } catch (e) { OKR_METAS_CORR_ = {}; } } return OKR_METAS_CORR_; }
 /* Reportes vivos (sin los dados de baja; si se corrigió, queda el último): [{tipo, marca, periodo, enviado, d}] */
 function okrReportes_() {
-  const c = CacheService.getScriptCache(), hit = c.get('okrrep'); if (hit) return JSON.parse(hit);
+  const c = CacheService.getScriptCache(), hit = cacheGet_('okrrep2'); if (hit) { hit.nombres = hit.nombres || (cacheGet_('okrnom2') || {}); return hit; }   // 16/12: en pedazos (pasaba los 100 KB y no se guardaba)
   let txt = repCsvTexto_();   // planilla real + la de la plataforma de prueba de Joaquín
   if (!/^enviado_en/.test(txt)) return [];
   const rows = Utilities.parseCsv(txt), h = rows[0], ix = k => h.indexOf(k);
@@ -4821,8 +4829,8 @@ function okrReportes_() {
   });
   const out = Object.keys(ult).map(x => ult[x]);
   out.nombres = nombres;   // nombre lindo de cada marca, tal como se carga en Reportes
-  try { c.put('okrnom', JSON.stringify(nombres), 600); } catch (e) {}
-  try { c.put('okrrep', JSON.stringify(out), 600); } catch (e) {}
+  try { c.put('okrnom', JSON.stringify(nombres), 600); cachePut_('okrnom2', nombres, 600); } catch (e) {}
+  try { cachePut_('okrrep2', out, 600); } catch (e) {}
   return out;
 }
 /* Reels cargados en reportes (mensual y semanal), sin repetir: el mismo reel se reconoce por el link (o la descripción). */
@@ -6845,7 +6853,7 @@ function doGet(e) {
       const todas = esProj || (yo && /direcc|creativ/i.test(yo.rol)), mias = cat.marcas.filter(m => todas || (yo && m.sm === yo.clave));
       if (!yo || !mias.length) return json_({ error: 'permiso', mensaje: 'El calendario es para las social media, Dirección y el project' }, q.cb);
       const hoy = hoyAR_(), marcas = mias.map(m => ({ slug: m.slug, nombre: m.nombre }));
-      const anual = anualSalida_(leerJson_('ANUAL_FILE_ID', 'panel-ideamia-anual.json'), marcas, hoy, leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json'));
+      const anual = anualSalida_(leerJson_('ANUAL_FILE_ID', 'panel-ideamia-anual.json'), marcas, hoy, cumplesSnap_());   // 16/12: sin bajar la foto entera de Trello
       return json_({ ok: true, hoy: ymd_(hoy), yo: { clave: yo.clave, nombre: yo.nombre, rol: yo.rol }, marcas: marcas, anual: anual }, q.cb);
     }
     if (q.action === 'okr') { // objetivos por marca: solo la social media de cada marca (sus marcas) y el project (todas, con su clave)
@@ -6853,9 +6861,9 @@ function doGet(e) {
       if (!claveOk_(q.k, esProj)) return json_({ error: 'clave', mensaje: esProj ? 'Clave del project incorrecta' : 'Clave del equipo incorrecta' }, q.cb);
       if (!yo || (!esProj && !(reportesConfig_().marcas || []).some(m => m.sm === yo.clave))) return json_({ error: 'permiso', mensaje: 'Los objetivos son solo para las social media y el project' }, q.cb);
       // guardado 10 minutos (22/10/2026): calcularlo tardaba varios segundos; se renueva cuando alguien anota un valor (OKR_VER)
-      const ck = 'okr:' + yo.clave + ':' + (P.getProperty('OKR_VER') || ''), cc = CacheService.getScriptCache(), hv = cc.get(ck);
-      if (hv) return ContentService.createTextOutput(q.cb ? q.cb + '(' + hv + ')' : hv).setMimeType(q.cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
-      const ov = okrVista_(yo.clave, esProj); try { const sv = JSON.stringify(ov); if (sv.length < 95000) cc.put(ck, sv, 1500); } catch (x) {}
+      const ck = 'okr:' + yo.clave + ':' + (P.getProperty('OKR_VER') || ''), hv = cacheGet_(ck);   // 16/12: en pedazos (la del project pasaba los 100 KB)
+      if (hv) return json_(hv, q.cb);
+      const ov = okrVista_(yo.clave, esProj); try { cachePut_(ck, ov, 1500); } catch (x) {}
       return json_(ov, q.cb);
     }
     if (q.action === 'prueba') { // plataforma de prueba de Joaquín
