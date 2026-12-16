@@ -660,7 +660,15 @@ function respaldoDia_(prop, nombre, obj) {
   if (P.getProperty(k) === hoy) return;
   try { guardarJson_(prop + '_RESP', nombre.replace(/\.json$/, '') + '-respaldo.json', obj); P.setProperty(k, hoy); } catch (e) {}
 }
-const guardarJson_ = (prop, nombre, obj) => archivo_(prop, nombre).setContent(JSON.stringify(obj));
+const guardarJson_ = (prop, nombre, obj) => { archivo_(prop, nombre).setContent(JSON.stringify(obj)); if (JSON_CACHE_[prop]) try { cachePut_('j:' + prop, obj, JSON_CACHE_[prop]); } catch (e) { try { CacheService.getScriptCache().remove('j:' + prop); } catch (x) {} } };   // si no entra, se borra: nunca queda una copia vieja
+/* 16/12/2026 (velocidad): estos archivos se leían de Drive en cada carga del panel (0,7 a 1,6 s cada uno) porque pasaban los 100 KB de la cache.
+   Ahora quedan en la cache partidos en pedazos (segundos que duran) y se renuevan solos cada vez que se guardan con guardarJson_. */
+const JSON_CACHE_ = { SNAP_FILE_ID: 900, PROD_FILE_ID: 900, FOTOS_FILE_ID: 900 };
+function leerJsonCache_(prop, nombre) {
+  const h = cacheGet_('j:' + prop); if (h) return h;
+  const g = leerJson_(prop, nombre); try { cachePut_('j:' + prop, g, JSON_CACHE_[prop] || 600); } catch (e) {}
+  return g;
+}
 
 /* ---------------- IA (Claude) ---------------- */
 const IA_SCHEMA = {
@@ -935,12 +943,7 @@ function estados_() {
 
 /* ---------------- armado del panel para una persona ---------------- */
 function snapshot_() {
-  const c = CacheService.getScriptCache(), s = c.get('snap');
-  if (s) return JSON.parse(s);
-  const snap = leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json');
-  const txt = JSON.stringify(snap);
-  if (txt.length < 95000) c.put('snap', txt, 600);
-  return snap;
+  return leerJsonCache_('SNAP_FILE_ID', 'panel-ideamia-trello.json');   // 16/12: en pedazos (pasaba los 100 KB y se leía de Drive cada vez)
 }
 
 /* Todo lo pesado (Trello, calendario, planillas) se lee una sola vez y se comparte entre las personas. */
@@ -1715,12 +1718,10 @@ const PROD_ARCH = ['PROD_FILE_ID', 'panel-ideamia-producciones.json'];
 const PROD_TIPOS = { reel: 'Reel', historias: 'Historias', presencial: 'Presencial', otro: 'Otro' };   // sin fotos: Bauti no hace fotografía (21/10/2026)
 const PROD_CHK = { actores: 'Coordiné con quienes actúan', guion: 'Les mandé el guion', llevar: 'Les avisé si tienen que llevar algo', encargada: 'Le avisé a la encargada qué insumos preparar' };
 function prodLeer_() {
-  const c = CacheService.getScriptCache(), h = c.get('prod'); if (h) { try { return JSON.parse(h); } catch (e) {} }
-  const g = leerJson_(PROD_ARCH[0], PROD_ARCH[1]); g.l = g.l || []; g.anot = g.anot || {};
-  try { c.put('prod', JSON.stringify(g), 900); } catch (e) {}
+  const g = leerJsonCache_(PROD_ARCH[0], PROD_ARCH[1]); g.l = g.l || []; g.anot = g.anot || {};   // 16/12: en pedazos
   return g;
 }
-function prodGuardar_(g) { guardarJson_(PROD_ARCH[0], PROD_ARCH[1], g); try { CacheService.getScriptCache().put('prod', JSON.stringify(g), 900); } catch (e) {} }
+function prodGuardar_(g) { guardarJson_(PROD_ARCH[0], PROD_ARCH[1], g); }
 const prodRecetas_ = (cfg, cat) => marcasEn_(String(cfg.FILM_RECETAS || 'isco, quality, quality mayorista, gabriel varisco').replace(/,/g, ' , '), cat.marcas);
 /* Qué le falta a una producción del checklist (claves de PROD_CHK) */
 function prodFalta_(x, recetas) {
@@ -4491,7 +4492,7 @@ function probarAgendaPrivada() {
    Se guarda en un archivo de Drive (panel-ideamia-fotos.json): { marcas: { <slug>: { no, hist: [{ f, por, nota }] } } }. */
 function fotosSalida_(marcas) {
   marcas = marcas || cacheGet_('marcasLista') || catalogo_().marcas.map(m => ({ slug: m.slug, nombre: m.nombre }));
-  const g = leerJson_('FOTOS_FILE_ID', 'panel-ideamia-fotos.json'), meses = Math.min(Math.max(Number(config_().FOTO_MESES) || 2, 1), 24);
+  const g = leerJsonCache_('FOTOS_FILE_ID', 'panel-ideamia-fotos.json'), meses = Math.min(Math.max(Number(config_().FOTO_MESES) || 2, 1), 24);
   return { meses: meses, marcas: marcas.map(m => {
     const o = (g.marcas || {})[m.slug] || {}, h = (o.hist || []).slice().sort((a, b) => String(b.f).localeCompare(String(a.f)));
     return { slug: m.slug, nombre: m.nombre, no: !!o.no, ultima: h.length ? h[0].f : '', por: h.length ? h[0].por || '' : '', nota: h.length ? h[0].nota || '' : '', hist: h.slice(0, 8) };
