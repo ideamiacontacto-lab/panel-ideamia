@@ -1759,7 +1759,7 @@ function prodAccion_(b, quien, esProject) {
   const cat = catalogo_(), cfg = config_(), yo = cat.equipo.filter(x => x.clave === norm_(quien))[0];
   if (!yo || !(/film|audiovis/i.test(yo.rol) || esProject)) return { error: 'permiso', mensaje: 'Solo para filmmakers' };
   const t = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
-  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  const lock = LockService.getDocumentLock(); lock.waitLock(15000);   // 16/12: no el del script, que lo tiene tomado la lectura de Trello ~1 min cada 10 (guardar esperaba o fallaba)
   try {
     const g = leerJson_(PROD_ARCH[0], PROD_ARCH[1]); g.l = g.l || []; g.anot = g.anot || {};
     const acc = String(b.accion || '');
@@ -3755,6 +3755,10 @@ function vidFilms_(cfg, cat) { return cat.equipo.filter(p => /film|audiovis/i.te
 /* En cada lectura de Trello: lo que llegó a "Material listo para entregar" pasa a entregado (a cobrar). */
 function videosSync_(snap, cat, cfg) {
   const L = snap.listosProd || []; if (!L.length) return;
+  const lk = LockService.getDocumentLock(); if (!lk.tryLock(20000)) return;   // el mismo candado que usa la web Videos al guardar: no se pisan
+  try { videosSyncAdentro_(L, cat, cfg); } finally { lk.releaseLock(); }
+}
+function videosSyncAdentro_(L, cat, cfg) {
   const g = vidLeer_(), por = {}, films = vidFilms_(cfg, cat); let cambio = false; respaldoDia_(VID_ARCH[0], VID_ARCH[1], g);
   g.l.forEach(x => { if (x.card) por[x.card] = x; });
   L.forEach(c => {
@@ -3795,7 +3799,7 @@ function videosAccion_(b, clave) {
   if (!esProj && !esFilm) return { error: 'permiso', mensaje: 'Solo filmmakers y el project' };
   const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n), fecha = v => FECHA_RE_.test(String(v || '')) ? String(v) : '';
   const op = String(b.op || ''), films = vidFilms_(cfg, cat);
-  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  const lock = LockService.getDocumentLock(); lock.waitLock(15000);   // 16/12 (Joaquín: "pongo guardar y tarda una re banda"): el del script lo tiene la lectura de Trello ~1 min cada 10
   try {
     const g = vidLeer_(); let x = g.l.filter(z => z.id === String(b.id || ''))[0]; respaldoDia_(VID_ARCH[0], VID_ARCH[1], g);
     if (!x && /^c:[0-9a-f]{24}$/.test(String(b.id || ''))) {   // video de Trello que todavía no se tocó: se crea al marcarlo
