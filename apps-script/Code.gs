@@ -7270,3 +7270,19 @@ function linkAdjunto_(cardId, a) {
   const nombre = String(a.url || '').split('/').pop() || encodeURIComponent(a.name || 'archivo');
   return puente + '/trello/att/' + cardId + '/' + a.id + '/' + exp + '/' + sig + '?n=' + nombre;
 }
+
+/* 16/12/2026: medición de cuánto tarda cada parte de armar el panel (se corre desde el editor; no cambia nada) */
+function medirPanel() {
+  ['project', 'orne'].forEach(p => {
+    const T = {}, t = (n, f) => { const a = Date.now(); const r = f(); T[n] = Date.now() - a; return r; };
+    const b = t('base', () => base_(p)), est = t('estados', () => estados_());
+    const ro = (b.yo || {}).rol || '', pj = /project|direcc|creativ/i.test(ro);
+    if (pj) t('fotos', () => fotosSalida_());
+    t('prods', () => b.film ? prodDatos_(b.yo.clave) : prodEquipo_());
+    t('reportes', () => tareasReportes_(b.yo.clave, b.yo.rol));
+    const pn = t('aplicar', () => aplicarEstados_(b, est));
+    t('perfil', () => perfil_(pn.yo.clave)); t('snapLiv', () => leerSnapLiviano_());
+    const s = t('stringify', () => JSON.stringify(pn));
+    console.log(p + ' ' + Math.round(s.length / 1024) + 'KB ' + JSON.stringify(T));
+  });
+}
