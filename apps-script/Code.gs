@@ -3876,6 +3876,7 @@ function calPlan_(b, quien) {
   if (!esProj && !(yo && (m.sm === yo.clave || /direcci|creativ/i.test(yo.rol)))) return { error: 'permiso', mensaje: 'Esa marca no es tuya' };
   const lock = LockService.getDocumentLock(); lock.waitLock(20000);   // 10/12: no el del script, que lo tiene tomado la actualización de Trello varios minutos (guardar tardaba 20 s)
   try {
+    CALPLAN_MEMO_ = null;   // con el candado tomado se lee de nuevo: nunca se guarda sobre una copia vieja
     const g = calPlanLeer_(); respaldoDia_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g);
     const M = g.marcas[m.slug] = g.marcas[m.slug] || { items: [] }, cache = {}, avisos = [];
     const res = () => ({ ok: true, plan: M.items.filter(y => !y.borrar), pendBorrar: M.items.filter(y => y.borrar).length, avisos: avisos });   // sin volver a leer Drive
@@ -3931,6 +3932,27 @@ function calPlan_(b, quien) {
     } else return { error: 'datos', mensaje: 'Operación desconocida' };
     return res();
   } finally { lock.releaseLock(); }
+}
+/* 16/12/2026 (Joaquín: "activá el pase automático a Trello cada hora"): lo mismo que el botón "Pasar a Trello" del Calendario,
+   para todas las marcas, una vez por hora de 8 a 21. Las traídas del documento (borradores) siguen esperando a que alguien las revise.
+   Disparador propio: instalarPaseTrello() desde el editor. Lo último que hizo queda en la propiedad CALPLAN_AUTO_NOTA. */
+function instalarPaseTrello() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'paseTrelloHora').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('paseTrelloHora').timeBased().everyHours(1).create();
+  console.log('Listo: pasa a Trello cada hora');
+}
+function paseTrelloHora() {
+  const h = Number(Utilities.formatDate(new Date(), TZ, 'H')); if (h < 8 || h >= 21) return;
+  const cat = catalogo_(), t0 = Date.now(), out = [];
+  CALPLAN_MEMO_ = null; const g = calPlanLeer_();
+  cat.marcas.forEach(m => {
+    const M = (g.marcas || {})[m.slug]; if (!M || !m.sm) return;
+    if (!(M.items || []).some(y => y.borrar || ((!y.trello || y.pendTrello) && !y.borrador))) return;
+    if (Date.now() - t0 > 120000) { out.push(m.slug + ': queda para la próxima hora'); return; }
+    try { const r = calPlan_({ op: 'trello', marca: m.slug }, m.sm); out.push(m.slug + ': ' + (r.error ? 'ERROR ' + (r.mensaje || r.error) : (r.avisos || []).join(' '))); }
+    catch (e) { out.push(m.slug + ': ERROR ' + e.message); }
+  });
+  if (out.length) { P.setProperty('CALPLAN_AUTO_NOTA', new Date().toISOString() + ' · ' + out.join(' | ').slice(0, 800)); console.log(out.join('\n')); }
 }
 function restarHabiles_(d, n) { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() - 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x; }
 /* Mensaje del mes para una marca. fecha = cualquier día del mes del que se habla. Devuelve null si la marca no tiene calendario leído. */
