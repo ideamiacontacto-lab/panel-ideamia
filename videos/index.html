@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '2';
+  const VER = '3';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -289,7 +289,15 @@ a.pill:hover{filter:brightness(1.25)}
     app.querySelectorAll('[data-apr]').forEach(b => b.onclick = () => accion(b, { op: 'aprobar', id: b.dataset.apr }, 'Aprobado: queda a cobrar'));
     app.querySelectorAll('[data-pag]').forEach(b => b.onclick = () => accion(b, { op: 'pagado', id: b.dataset.pag }, '✓ Marcado como pagado'));
   }
-  async function accion(btn, body, ok) { btn.disabled = true; try { await enviar(body); toast(ok); } catch (e) { btn.disabled = false; toast(e.message); } }
+  async function accion(btn, body, ok) { btn.disabled = true; await optimista(body, ok, x => { if (body.op === 'aprobar') { x.estado = 'cobrar'; x.mesPago = x.mesPago || String(x.producido || '').slice(0, 7); } if (body.op === 'pagado') x.estado = 'pagado'; }); }
+  /* 16/12/2026: el cambio se ve al instante y se guarda de fondo; si el servidor dice que no, vuelve como estaba y avisa */
+  async function optimista(body, ok, cambio) {
+    const antes = JSON.stringify(S.data), x = (S.data.items || []).find(z => z.id === body.id);
+    if (x && cambio) { cambio(x); pintar(); }
+    toast(ok);
+    try { await enviar(body); return true; }
+    catch (e) { if (S.data) { S.data = JSON.parse(antes); pintar(); toast('✗ No se guardó: ' + e.message); } return false; }
+  }
 
   function modal(html) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="mb">' + html + '</div>'; m.onclick = e => { if (e.target === m) m.remove(); }; document.body.appendChild(m); return m; }
   function producido(x) {
@@ -306,7 +314,9 @@ a.pill:hover{filter:brightness(1.25)}
       if (!f.value) return m.querySelector('#er').textContent = 'Poné la fecha';
       if (S.data.esProj && !mo.value.replace(/\D/g, '')) return m.querySelector('#er').textContent = 'Poné el monto';   // 15/12: al filmmaker no se le pide (lo carga Joaquín)
       e.target.disabled = true;
-      try { await enviar({ op: 'producido', id: x.id, fecha: f.value, monto: S.data.esProj ? mo.value : undefined, obs: m.querySelector('#ob').value }); m.remove(); toast('✓ Producido'); } catch (er) { e.target.disabled = false; m.querySelector('#er').textContent = er.message; }
+      const body = { op: 'producido', id: x.id, fecha: f.value, monto: S.data.esProj ? mo.value : undefined, obs: m.querySelector('#ob').value };
+      m.remove();
+      optimista(body, '✓ Producido', z => { z.estado = 'producido'; z.producido = body.fecha; z.mesPago = body.fecha.slice(0, 7); if (body.obs) z.obs = body.obs; });
     };
   }
   function formatoPlata(inp) { const f = () => { const n = inp.value.replace(/\D/g, ''); inp.value = n ? '$ ' + Number(n).toLocaleString('es-AR') : ''; }; inp.oninput = f; f(); }
