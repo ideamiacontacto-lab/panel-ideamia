@@ -1404,10 +1404,12 @@ function aplicarEstados_(b, est) {
 
 /* "ivo" → "Ivo": para firmar en Trello con el nombre de la pestaña Equipo */
 function nombreDe_(clave) { const p = equipo_().filter(x => x.clave === norm_(clave))[0]; return p ? p.nombre : String(clave || 'el panel'); }
+let EQUIPO_MEMO_ = null;   // 16/12: una vez por pedido (nombreDe_ se llama por cada producción y cada consulta a la cache tarda ~40 ms)
 function equipo_() {
+  if (EQUIPO_MEMO_) return EQUIPO_MEMO_;
   let eq = cacheGet_('equipo');
   if (!eq) { eq = catalogo_().equipo.map(p => ({ clave: p.clave, nombre: p.nombre, rol: p.rol })); cachePut_('equipo', eq); }
-  return eq;
+  return (EQUIPO_MEMO_ = eq);
 }
 
 /* ---------------- perfil de cada persona (22/10/2026): apodo, color de fondo y foto ----------------
