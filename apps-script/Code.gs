@@ -312,10 +312,21 @@ function ultimasFilas_(name, n) {
   const desde = Math.max(2, ul - n + 1);
   return sh.getRange(desde, 1, ul - desde + 1, sh.getLastColumn()).getDisplayValues().filter(r => r.some(c => String(c).trim() !== ''));
 }
+/* 16/12/2026 (velocidad): la pestaña Config se leía de la planilla cada vez que se pedía (varias por carga del panel).
+   Ahora una sola vez por pedido y se guarda 2 minutos; lo que se cambie a mano en Config tarda hasta 2 minutos en verse. */
+let CONFIG_MEMO_ = null;
 function config_() {
-  const c = {};
-  rows_('Config').forEach(r => { if (r[0]) c[r[0].trim()] = String(r[1]).trim(); });
-  return c;
+  if (!CONFIG_MEMO_) {
+    const cc = CacheService.getScriptCache(), h = cc.get('config');
+    if (h) try { CONFIG_MEMO_ = JSON.parse(h); } catch (e) {}
+    if (!CONFIG_MEMO_) {
+      const c = {};
+      rows_('Config').forEach(r => { if (r[0]) c[r[0].trim()] = String(r[1]).trim(); });
+      CONFIG_MEMO_ = c;
+      try { const t = JSON.stringify(c); if (t.length < 95000) cc.put('config', t, 120); } catch (e) {}
+    }
+  }
+  return Object.assign({}, CONFIG_MEMO_);
 }
 const norm_ = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 const lista_ = s => String(s || '').split(',').map(x => norm_(x)).filter(Boolean);
@@ -323,10 +334,9 @@ const si_ = s => /^(si|sí|s|x|true|1)$/i.test(String(s).trim());
 
 /* Equipo, marcas, rutinas y reuniones salen de la planilla: se guardan 2 min en el cache (leer las pestañas tardaba ~3 s en cada pedido). */
 function catalogo_() {
-  const c = CacheService.getScriptCache(), h = c.get('catalogo');
-  if (h) { try { return JSON.parse(h); } catch (e) {} }
+  const h = cacheGet_('catalogo2'); if (h) return h;   // 16/12: en pedazos por si pasa los 100 KB
   const r = catalogoLeer_();
-  try { const s = JSON.stringify(r); if (s.length < 95000) c.put('catalogo', s, 120); } catch (e) {}
+  try { cachePut_('catalogo2', r, 120); } catch (e) {}
   return r;
 }
 function catalogoLeer_() {
@@ -3838,7 +3848,7 @@ function videosAccion_(b, clave) {
 function videosPreparar() {
   const sh = SpreadsheetApp.getActive().getSheetByName('Equipo');
   if (!rows_('Equipo').some(r => norm_(r[1]) === 'lu')) { sh.appendRow(['Lu', 'lu', 'Filmmaker']); console.log('Lu sumada al equipo como Filmmaker'); } else console.log('Lu ya estaba en el equipo');
-  CacheService.getScriptCache().remove('catalogo');
+  CacheService.getScriptCache().remove('catalogo2');
   const g = vidLeer_();
   if (g.l.some(x => x.origen === 'planilla')) return console.log('La planilla ya estaba importada (' + g.l.filter(x => x.origen === 'planilla').length + ' filas)');
   const cat = catalogo_(), AL = { gv: 'gabriel varisco', mayorista: 'quality mayorista', dyb: 'demichelis', '1talqcocina': '1tal' };
@@ -7276,6 +7286,7 @@ function linkAdjunto_(cardId, a) {
 function medirPanel() {
   ['project', 'orne'].forEach(p => {
     const T = {}, t = (n, f) => { const a = Date.now(); const r = f(); T[n] = Date.now() - a; return r; };
+    t('config', () => config_()); t('catalogo', () => catalogo_());
     const b = t('base', () => base_(p)), est = t('estados', () => estados_());
     const ro = (b.yo || {}).rol || '', pj = /project|direcc|creativ/i.test(ro);
     if (pj) t('fotos', () => fotosSalida_());
