@@ -266,9 +266,9 @@ function planRespuesta_(clave, esProj, que, mes) {
 const planCK_ = (clave, esProj, que, mes) => 'plv|' + (P.getProperty('PLAN_VER') || '0') + '.' + (P.getProperty('PLAN_VER_' + clave) || '0') + '|' + clave + '|' + (esProj ? 1 : 0) + '|' + que + '|' + (mes || '');
 function planCacheado_(clave, esProj, que, mes, forzar) {
   const c = CacheService.getScriptCache(), k = planCK_(clave, esProj, que, mes);
-  if (!forzar) { const h = c.get(k); if (h) { try { return JSON.parse(h); } catch (e) {} } }
+  if (!forzar) { const h = cacheGet_(k); if (h) return h; }   // 16/12/2026: en pedazos (lo de más de 100 KB no se guardaba y se rearmaba en cada carga)
   const r = planRespuesta_(clave, esProj, que, mes);
-  try { const s = JSON.stringify(r); if (r && r.ok !== false && !r.error && s.length < 95000) c.put(k, s, 1500); } catch (e) {}   // 25 min: el disparador lo recalienta cada 10, así nunca se abre en frío
+  try { if (r && r.ok !== false && !r.error) cachePut_(k, r, 1500); } catch (e) {}   // 25 min: el disparador lo recalienta cada 10, así nunca se abre en frío
   return r;
 }
 function planCalentar_(t0) {
@@ -282,6 +282,7 @@ function planCalentar_(t0) {
   const forzar = P.getProperty('PLAN_CAL_SIG') !== sig && (!mismoDia || Date.now() - ultimo > 30 * 6e4);
   // lo que se lee en cada apertura del panel queda listo (24/10/2026): así el primer pedido no espera a Drive ni a la planilla
   try { estados_(); perfiles_(); reportesConfig_(); reportesEnviados_(); } catch (e) {}
+  try { cumplesSnap_(snap); okrReportes_(); } catch (e) {}   // 16/12: el Calendario y Objetivos también quedan listos
   if (forzar) { P.setProperties({ PLAN_CAL_SIG: sig, PLAN_CAL_T: String(Date.now()) });   // al arrancar: si se corta por tiempo, lo que falte se rearma por vencimiento
     try { const mk = cat.marcas.map(m => ({ slug: m.slug, nombre: m.nombre })); anualProject_(mk, hoyAR_(), true); } catch (e) {} }   // se rearma con las tarjetas recién leídas
   for (const p of quienes) for (const que of ['', 'campanas', 'ficha', 'planb', 'pauta']) {
@@ -3595,9 +3596,9 @@ function anualSalida_(datos, misMarcas, hoy, snap) {
 /* Cumpleaños de una marca: la tarjeta que se llama "Cumpleaños…" en la lista "Datos de la marca" (o en Recursos Corporativos) del SCL.
    Una línea por persona: "28/1 Guido" o "05/01 Villamonte Gustavo". Van al calendario anual como un tipo aparte (nivel 5). */
 /* 16/12/2026: para el Calendario alcanzan las tarjetas de cumpleaños; se guardan aparte (la foto entera de Trello pesa mucho y se leía de Drive en cada carga) */
-function cumplesSnap_() {
-  const gen = String(leerSnapLiviano_().generado || ''), k = 'cumples:' + gen.slice(0, 19), hit = cacheGet_(k); if (hit) return hit;
-  const s = snapshot_(), r = { cards: (s.cards || []).filter(c => (c.cat === 'datos' || c.cat === 'recursos') && /cumple/.test(norm_(c.n))) };
+function cumplesSnap_(snapYa) {
+  const gen = String(snapYa ? snapYa.generado || '' : leerSnapLiviano_().generado || ''), k = 'cumples:' + gen.slice(0, 19), hit = cacheGet_(k); if (hit) return hit;
+  const s = snapYa || snapshot_(), r = { cards: (s.cards || []).filter(c => (c.cat === 'datos' || c.cat === 'recursos') && /cumple/.test(norm_(c.n))) };
   try { cachePut_(k, r, 21600); } catch (e) {}
   return r;
 }
