@@ -3643,6 +3643,7 @@ function calPendBorrar_(slug) { try { return ((calPlanLeer_().marcas[slug] || {}
 function calFechaD_(ymd) { const p = String(ymd).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); }
 function calBrainFecha_(fecha) { const d = calFechaD_(fecha); d.setDate(d.getDate() - CALPLAN_BRAIN_DIAS); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); return ymd_(d); }
 const calDue_ = ymd => ymd + 'T15:00:00.000Z';   // mediodía en Argentina
+const calDueH_ = (ymd, h) => h ? new Date(ymd + 'T' + h + ':00-03:00').toISOString() : calDue_(ymd);   // brainstorming con hora (18/12/2026)
 const calDM_ = ymd => { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; };
 function calDesc_(x, efemUrl) {
   const l = ['**Nivel ' + x.nivel + ' · ' + (CALPLAN_NIV[x.nivel] || '') + '**'];
@@ -3692,8 +3693,8 @@ function calSync_(slug, x, cache) {
   if (x.brain) {
     if (!x.brainFecha) x.brainFecha = calBrainFecha_(x.fecha);
     const nb = 'Brainstorming · ' + String(x.nombre).slice(0, 150) + ' (' + calDM_(x.fecha) + ')', db = calDesc_(x, x.efemUrl);
-    if (x.brainCard) try { trello_('/cards/' + x.brainCard, { name: nb, desc: db, due: calDue_(x.brainFecha), closed: 'false' }, 'put'); } catch (e) { if (!/404|not found|invalid id/i.test(e.message)) throw e; x.brainCard = ''; }
-    if (!x.brainCard) { const c = trello_('/cards', { idList: T.brain().id, name: nb, desc: db, due: calDue_(x.brainFecha), pos: 'bottom' }, 'post'); x.brainCard = c.id; x.brainUrl = c.shortUrl; }
+    if (x.brainCard) try { trello_('/cards/' + x.brainCard, { name: nb, desc: db, due: calDueH_(x.brainFecha, x.brainHora), closed: 'false' }, 'put'); } catch (e) { if (!/404|not found|invalid id/i.test(e.message)) throw e; x.brainCard = ''; }
+    if (!x.brainCard) { const c = trello_('/cards', { idList: T.brain().id, name: nb, desc: db, due: calDueH_(x.brainFecha, x.brainHora), pos: 'bottom' }, 'post'); x.brainCard = c.id; x.brainUrl = c.shortUrl; }
   } else if (x.brainCard) { try { trello_('/cards/' + x.brainCard, { closed: 'true' }, 'put'); } catch (e) {} x.brainCard = ''; x.brainUrl = ''; }
   x.trello = true; x.sincronizado = new Date().toISOString();
   return x;
@@ -3957,6 +3958,86 @@ function paseTrelloHora() {
     catch (e) { out.push(m.slug + ': ERROR ' + e.message); }
   });
   if (out.length) { P.setProperty('CALPLAN_AUTO_NOTA', new Date().toISOString() + ' · ' + out.join(' | ').slice(0, 800)); console.log(out.join('\n')); }
+}
+/* 18/12/2026 (Joaquín: "que puedan cambiar en las reuniones cuándo se van a hacer las brainstorming").
+   POST 'brainFecha' { tipo, id, marca, fecha, hora }:
+   · tarjeta: la de la lista Brainstormings del SCL. Si viene del Calendario anual cambia el plan y Trello; si se cargó a mano, solo Trello.
+   · evento: el del calendario del equipo (solo si el título dice brainstorming).
+   · reunion: la "Brainstorming del mes" agendada desde el panel: mueve el evento que se creó y el Registro.
+   Puede la SM de la marca, dirección y el project. */
+const esBrainTarjeta_ = c => c.cat === 'brainstorming' && (/^brainstormings?$/.test(norm_(c.lista)) || /^brainstorm/.test(norm_(c.n)));   // las campañas comparten categoría: su fecha es el lanzamiento y no se toca
+function brainFecha_(b, quien) {
+  const cat = catalogo_(), yo = cat.equipo.filter(x => x.clave === norm_(quien))[0];
+  if (!yo) return { error: 'permiso', mensaje: 'Elegí quién sos' };
+  const esProj = /project/i.test(yo.rol), todas = esProj || /direcci|creativ/i.test(yo.rol);
+  if (esProj && !claveOk_(b.k, true)) return { error: 'clave', mensaje: 'Clave del project incorrecta' };
+  const mia = slug => todas || cat.marcas.some(m => m.slug === slug && m.sm === yo.clave), noMia = { error: 'permiso', mensaje: 'Esa marca no es tuya' };
+  const fecha = String(b.fecha || ''), hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.hora || '')) ? String(b.hora) : '', id = String(b.id || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: 'datos', mensaje: 'Poné la fecha' };
+  if (fecha < ymd_(hoyAR_())) return { error: 'datos', mensaje: 'Esa fecha ya pasó' };
+  const txt = fecha + (hora ? ' ' + hora : '');
+  if (b.tipo === 'tarjeta') {
+    const c = (snapshot_().cards || []).filter(z => z.id === id)[0];
+    if (!c || !esBrainTarjeta_(c)) return { error: 'datos', mensaje: 'No encuentro esa brainstorming: actualizá el panel' };
+    const slug = c.m[0]; if (!mia(slug)) return noMia;
+    const due = calDueH_(fecha, hora), lock = LockService.getDocumentLock(); lock.waitLock(20000);
+    try {
+      CALPLAN_MEMO_ = null;
+      const g = calPlanLeer_(), x = ((g.marcas[slug] || {}).items || []).filter(y => y.brainCard === id && !y.borrar)[0];
+      if (x) {
+        if (fecha >= x.fecha) return { error: 'datos', mensaje: 'Tiene que ser antes de la fecha de ' + x.nombre + ' (' + calDM_(x.fecha) + ')' };
+        respaldoDia_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g);
+        x.brain = true; x.brainFecha = fecha; x.brainHora = hora; x.editada = new Date().toISOString(); x.editadaPor = yo.clave; x.pendTrello = true;
+        const guardar = () => { guardarJson_('CALPLAN_FILE_ID', 'panel-ideamia-calplan.json', g); P.setProperty('CALPLAN_VER', String(Date.now())); };
+        guardar();   // primero el plan: si Trello falla, lo manda el pase de cada hora
+        try { calSync_(slug, x, {}); delete x.pendTrello; delete x.errorTrello; } catch (e) { x.errorTrello = e.message; }
+        guardar();
+      } else trello_('/cards/' + id, { due: due }, 'put');
+    } finally { lock.releaseLock(); }
+    basesCambiar_(o => { let n = 0; (o.cards || []).forEach(z => { if (z.id === id) { z.due = due; n++; } }); return n; }, true);
+    registrar_(yo.clave, 'brain', 'brain:' + id, slug, 'movida', txt + ' · ' + String(c.n).slice(0, 100), '');
+    return { ok: true, due: due };
+  }
+  if (b.tipo !== 'evento' && b.tipo !== 'reunion') return { error: 'datos', mensaje: 'Operación desconocida' };
+  const cal = CalendarApp.getCalendarById(config_().CALENDAR_ID || 'estudioideamia@gmail.com');
+  const delDia = ymd => cal.getEvents(new Date(ymd + 'T00:00:00-03:00'), new Date(ymd + 'T23:59:59-03:00')), nuevoId = e => e.getId() + '@' + fecha;
+  const mover = e => {
+    const viejo = e.getId() + '@' + ymd_(e.getStartTime()), dur = e.isAllDayEvent() ? 60 * 6e4 : e.getEndTime().getTime() - e.getStartTime().getTime(), ini = new Date(fecha + 'T' + (hora || '12:00') + ':00-03:00');
+    if (hora) e.setTime(ini, new Date(ini.getTime() + dur)); else e.setAllDayDate(new Date(fecha + 'T00:00:00-03:00'));
+    const s = hora ? ini : new Date(fecha + 'T00:00:00-03:00'), f = new Date(s.getTime() + (hora ? dur : 864e5));
+    basesCambiar_(o => { let n = 0; (o.eventos || []).forEach(z => { if (z.id === viejo) { z.id = nuevoId(e); z.s = s.toISOString(); z.f = f.toISOString(); z.dia = !hora; n++; } }); return n; });
+  };
+  if (b.tipo === 'evento') {
+    const corte = id.lastIndexOf('@'), dia = id.slice(corte + 1); if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return { error: 'datos', mensaje: 'No encuentro ese evento' };
+    const e = delDia(dia).filter(z => z.getId() === id.slice(0, corte))[0];
+    if (!e || !/brainstorm/i.test(e.getTitle())) return { error: 'datos', mensaje: 'No encuentro esa brainstorming en el calendario: actualizá el panel' };
+    const ms = marcasEn_(e.getTitle(), cat.marcas); if (ms.length ? !ms.some(mia) : !(todas || cat.marcas.some(m => m.sm === yo.clave))) return noMia;
+    mover(e); registrar_(yo.clave, 'brain', 'brain:' + id, ms[0] || '', 'movida', txt + ' · ' + e.getTitle().slice(0, 100), '');
+    return { ok: true, id: nuevoId(e) };
+  }
+  // reu:brainstorming:<marca o persona>:<período>
+  const p = id.split(':'), est = estados_()[id]; if (p[0] !== 'reu' || !/brainstorm/.test(p[1] || '') || !est || !est.detalle) return { error: 'datos', mensaje: 'Esa reunión todavía no está agendada' };
+  if (p[2] !== yo.clave && !mia(p[2])) return noMia;
+  if (!hora) return { error: 'datos', mensaje: 'Poné la hora' };
+  const det = String(est.detalle), conEvento = /evento creado/.test(det), nota = det.slice(16).replace(/ · evento creado/, ''), m = cat.marcas.filter(z => z.slug === p[2])[0];
+  let movido = false;
+  if (conEvento) {
+    const e = delDia(det.slice(0, 10)).filter(z => /brainstorm/i.test(z.getTitle()) && /Agendada desde el Panel/.test(z.getDescription() || '') && (!m || norm_(z.getTitle()).indexOf(norm_(m.nombre)) >= 0) && Utilities.formatDate(z.getStartTime(), TZ, 'HH:mm') === det.slice(11, 16))
+      .sort((q, w) => q.getTitle().length - w.getTitle().length)[0];   // "Quality" también está en "Quality Mayorista": gana el título más corto
+    if (e) { mover(e); movido = true; }
+  }
+  const detalle = txt + nota + (movido ? ' · evento creado' : '');
+  registrar_(yo.clave, 'reunion', id, m ? m.slug : '', 'agendada', detalle, p[3] || '');
+  return { ok: true, detalle: detalle, aviso: conEvento && !movido ? 'La fecha quedó cambiada en el panel, pero no encontré el evento en el calendario: movelo a mano.' : '' };
+}
+/* Cambia algo en los paneles ya armados (y, si se pide, en la foto de Trello), así se ve al recargar sin esperar la próxima lectura. fn devuelve cuántas cosas cambió. */
+function basesCambiar_(fn, conFoto) {
+  try {
+    if (conFoto) { const snap = leerJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json'); if (fn(snap)) guardarJson_('SNAP_FILE_ID', 'panel-ideamia-trello.json', snap); }
+    const bases = leerJson_('BASES_FILE_ID', 'panel-ideamia-bases.json'); let cambio = false;
+    Object.keys(bases).forEach(k => { if (bases[k] && fn(bases[k])) { cambio = true; cachePut_('base:' + k, bases[k]); } });
+    if (cambio) guardarJson_('BASES_FILE_ID', 'panel-ideamia-bases.json', bases);
+  } catch (e) { console.warn('basesCambiar_: ' + e.message); }
 }
 function restarHabiles_(d, n) { const x = new Date(d); while (n > 0) { x.setDate(x.getDate() - 1); if (x.getDay() !== 0 && x.getDay() !== 6) n--; } return x; }
 /* Mensaje del mes para una marca. fecha = cualquier día del mes del que se habla. Devuelve null si la marca no tiene calendario leído. */
@@ -7119,6 +7200,7 @@ function doPost__(e) {
         const pinV = vidPin_(yo, b.pin); if (pinV) return json_(pinV);
         try { return json_(videosAccion_(b, yo ? yo.clave : '')); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); }
       }
+      case 'brainFecha': try { return json_(brainFecha_(b, quien)); } catch (x) { return json_({ error: 'servidor', mensaje: String(x.message || x).slice(0, 200) }); } // Reuniones: cambiar cuándo se hace una brainstorming
       case 'calPlan': try { return json_(calPlan_(b, quien)); } catch (x) { return json_({ error: 'servidor', reintentar: true, mensaje: String(x.message || x).slice(0, 200) }); } // plan del calendario anual: fechas con acción por marca → Efemérides y Brainstormings del SCL
       case 'colab': { // colaboradores de una marca: guardar o borrar (social media de la marca o project)
         const yo = catalogo_().equipo.filter(x => x.clave === norm_(quien))[0], m = catalogo_().marcas.filter(x => x.slug === String(b.marca || ''))[0];
