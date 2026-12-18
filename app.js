@@ -1106,6 +1106,9 @@
   }
 
   /* ---------------- vista REUNIONES ---------------- */
+  // 18/12/2026: las brainstormings se pueden cambiar de fecha desde acá (las campañas comparten categoría pero su fecha es el lanzamiento: no)
+  const esBrainT = c => c.cat === 'brainstorming' && (/^brainstormings?$/i.test(String(c.lista || '').trim()) || /^brainstorm/i.test(String(c.n || '').trim()));
+  const btnBF = (tipo, id) => '<button class="btn" data-bf="' + esc(tipo + '|' + id) + '">' + I.cal + 'Cambiar fecha</button>';
   function vReuniones() {
     const D = S.data, L = D.reuniones.filter(r => pasa(r.marca || S.marca));
     const pend = L.filter(r => !hecho(r)).sort((a, b) => (b.vencida - a.vencida) || (a.hasta - b.hasta));
@@ -1114,14 +1117,15 @@
       const ag = hecho(r), det = r.estado && r.estado.detalle ? r.estado.detalle : '';
       const d = det ? ymdD(det.slice(0, 10)) : null;
       return '<div class="row reu"><span class="ico">' + I.users + '</span><div><div class="tt">' + esc(r.nombre) + '</div><div class="mt">' + tagM(r.marca) + '<span>con ' + esc(r.con) + '</span><span>' + (ag ? (r.estado.estado === 'hecho' && !det ? 'no aplica este mes' : 'agendada ' + hace(r.estado.fecha || '')) : r.vencida ? '<span class="pill bad">se pasó: tenía que ser hasta el ' + r.hasta + '</span>' : 'hasta el ' + r.hasta) + '</span></div></div>' +
-        '<div>' + (ag ? '<div class="when">' + (d ? corto(d) : '') + '<small>' + esc(det.slice(11, 16)) + (/evento creado/.test(det) ? ' · en calendario' : '') + '</small></div>' : '<button class="btn y" data-agendar="' + esc(r.clave) + '">' + I.cal + 'Ponerle fecha</button>') + '</div></div>';
+        '<div>' + (ag ? '<div class="when">' + (d ? corto(d) : '') + '<small>' + esc(det.slice(11, 16)) + (/evento creado/.test(det) ? ' · en calendario' : '') + '</small></div>' + (det && r.id === 'brainstorming' ? btnBF('reunion', r.clave) : '') : '<button class="btn y" data-agendar="' + esc(r.clave) + '">' + I.cal + 'Ponerle fecha</button>') + '</div></div>';
     };
+    // 18/12/2026: las brainstormings que se pasaron sin hacerse quedan arriba 30 días, para poder ponerles otra fecha
     // v6 (22/10/2026): Reuniones es una pestaña con lo que viene (calendario y brainstormings), lo que falta agendar y lo agendado
     const prox = (D.eventos || []).filter(e => { const n = diasA(new Date(e.s)); return n >= 0 && n <= 14 && pasa(e.marcas && e.marcas.length ? e.marcas : [S.marca]); })
-      .map(e => ({ d: new Date(e.s), dia: e.dia, t: e.t, m: (e.marcas || [])[0] || '', tipo: /brainstorm/i.test(e.t) ? 'Brainstorming' : 'Calendario' }))
-      .concat((D.cards || []).filter(c => c.cat === 'brainstorming' && c.due && diasA(new Date(c.due)) >= 0 && pasa(c.m)).map(c => ({ d: new Date(c.due), dia: true, t: c.n, m: c.m[0], tipo: 'Brainstorming', url: c.url })))
+      .map(e => ({ d: new Date(e.s), dia: e.dia, t: e.t, m: (e.marcas || [])[0] || '', tipo: /brainstorm/i.test(e.t) ? 'Brainstorming' : 'Calendario', bf: /brainstorm/i.test(e.t) ? ['evento', e.id] : null }))
+      .concat((D.cards || []).filter(c => c.cat === 'brainstorming' && c.due && diasA(new Date(c.due)) >= (esBrainT(c) && !c.dc ? -30 : 0) && pasa(c.m)).map(c => ({ d: new Date(c.due), dia: hm(new Date(c.due)) === '12:00' || !esBrainT(c), t: c.n, m: c.m[0], tipo: esBrainT(c) ? 'Brainstorming' : 'Campaña', url: c.url, bf: esBrainT(c) ? ['tarjeta', c.id] : null, paso: diasA(new Date(c.due)) < 0 })))
       .sort((a, b) => a.d - b.d);
-    const filaP = x => '<div class="row"><div class="when wl"><b>' + (diasA(x.d) === 0 ? 'Hoy' : diasA(x.d) === 1 ? 'Mañana' : DIAS[x.d.getDay()] + ' ' + x.d.getDate()) + '</b><small>' + (x.dia ? 'todo el día' : hm(x.d)) + '</small></div><div><div class="tt">' + (x.url ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a>' : esc(x.t)) + '</div><div class="mt">' + (x.m ? tagM(x.m) : '') + '<span class="pill' + (x.tipo === 'Brainstorming' ? ' y' : '') + '">' + x.tipo + '</span></div></div></div>';
+    const filaP = x => '<div class="row"><div class="when wl"><b>' + (diasA(x.d) === 0 ? 'Hoy' : diasA(x.d) === 1 ? 'Mañana' : DIAS[x.d.getDay()] + ' ' + x.d.getDate()) + '</b><small>' + (x.dia ? 'todo el día' : hm(x.d)) + '</small></div><div><div class="tt">' + (x.url ? '<a class="lnk" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a>' : esc(x.t)) + '</div><div class="mt">' + (x.m ? tagM(x.m) : '') + '<span class="pill' + (x.tipo === 'Brainstorming' ? ' y' : '') + '">' + x.tipo + '</span>' + (x.paso ? '<span class="pill bad">se pasó: ponele otra fecha</span>' : '') + '</div></div>' + (x.bf ? '<div>' + btnBF(x.bf[0], x.bf[1]) + '</div>' : '') + '</div>';
     const todas = S.abiertos['reu:todas'], verP = todas ? prox : prox.slice(0, 5);
     return '<div class="sec"><div class="sec-h"><h2>Próximas<small>' + prox.length + '</small></h2></div>' + (prox.length ? '<div class="list">' + verP.map(filaP).join('') + '</div>' + (prox.length > 5 ? '<button class="mas-btn" data-mcar="reu:todas" data-abierta="' + (todas ? 1 : 0) + '">' + (todas ? 'Ver menos' : 'Ver las ' + prox.length) + '</button>' : '') : '<div class="empty">Nada en el calendario en las próximas dos semanas.</div>') + '</div>' +
       '<div class="sec"><div class="sec-h"><h2>Por agendar<small>' + pend.length + '</small></h2></div>' + (pend.length ? '<div class="list">' + pend.map(row).join('') + '</div>' : '<div class="empty">Todas las reuniones del mes tienen fecha.</div>') + '</div>' +
@@ -1680,7 +1684,7 @@
     hoy: ['Hoy', 'Lo que te toca en el día. Arriba, los números (vencidas, inputs, por salir…): tocá uno para ir directo. Abajo, cada pestaña de color es un tipo de tarea; tocá el <b>círculo</b> de un renglón cuando la hiciste y queda registrado (Joaquín lo ve). El botón <b>Semana</b> de arriba abre el checklist de la semana.'],
     semana: ['Semana', 'Tu checklist: cada tarea tiene un cuadrito por día o por marca. Tocalo cuando la hacés. <b>Reportes</b> te lleva a cargar los que faltan. Nada de esto mueve tarjetas en Trello: queda anotado en el panel.'],
     inputs: ['Inputs', 'Lo que te cargaron en la lista INPUTS del SCL de tus marcas. Tocá <b>Revisar</b> para leerlo y decidir: usarlo, guardarlo para más adelante o archivarlo (archivar lo archiva en Trello). Hay que verlos dentro de las 24 h.'],
-    reuniones: ['Reuniones', '<b>Próximas</b>: lo que viene en el calendario y los brainstormings. <b>Por agendar</b>: las reuniones del mes que todavía no tienen fecha; con <b>Ponerle fecha</b> se crea el evento en el calendario del equipo.'],
+    reuniones: ['Reuniones', '<b>Próximas</b>: lo que viene en el calendario y los brainstormings. <b>Por agendar</b>: las reuniones del mes que todavía no tienen fecha; con <b>Cambiar fecha</b> movés una brainstorming; con <b>Ponerle fecha</b> se crea el evento en el calendario del equipo.'],
     equipo: ['Equipo', 'Qué está haciendo el resto con tus marcas: cuándo y con quién graba Bauti, y qué tienen Diseño y Producción por entregar (y para cuándo). Sirve para pedir algo a tiempo. Es solo para mirar.'],
     plan: ['Plan', 'Cómo se arma tu mes, en pasos: <b>1 Anual</b> (qué fechas se atacan), <b>2 Mes</b> (ficha y tópicos), <b>3 Entregas</b>, <b>4 Reels</b> (y su plan B), <b>Ads</b> y <b>Cumplimiento</b>. Arriba, <b>Para hacer</b> junta lo pendiente de todas tus marcas con un botón <b>Ir</b>. "Cómo se arma un mes" lo explica animado.'],
     okr: ['Objetivos', 'Los OKR de cada marca: cuánto llevás de cada objetivo en el período y cuánto falta. Tocá un objetivo para ver el detalle; si pide un número, lo cargás ahí.'],
@@ -2940,6 +2944,7 @@
     // estrella: marcar o sacar una prioridad del día (la primera del día suma racha)
     root.querySelectorAll('[data-star]').forEach(b => b.onclick = e => { e.stopPropagation(); togglePrio(b.dataset.star); });
     root.querySelectorAll('[data-check]').forEach(b => b.onclick = () => marcar(b.dataset.check));
+    root.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { const i = b.dataset.bf.indexOf('|'); cambiarBrain(b.dataset.bf.slice(0, i), b.dataset.bf.slice(i + 1)); });
     root.querySelectorAll('[data-agendar]').forEach(b => b.onclick = () => agendar(b.dataset.agendar));
     root.querySelectorAll('[data-ver-input]').forEach(b => b.onclick = () => { S.tab = 'inputs'; LS.set('tab', 'inputs'); render(); const el = document.getElementById('in-' + b.dataset.verInput); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     root.querySelectorAll('[data-inp]').forEach(b => b.onclick = () => inputAccion(b.dataset.id, b.dataset.inp));
@@ -3406,6 +3411,35 @@
     });
   }
 
+
+  // cambiar cuándo se hace una brainstorming: tarjeta del SCL, evento del calendario o la reunión del mes ya agendada
+  function cambiarBrain(tipo, id) {
+    const D = S.data, tit = r => r.nombre + (r.marca ? ' · ' + (marca(r.marca) || {}).nombre : '');
+    let o = (tipo === 'tarjeta' ? D.cards : D.eventos || []).find(x => x.id === id), r = tipo === 'reunion' ? D.reuniones.find(x => x.clave === id) : null;
+    // el evento que creó el panel es la misma reunión: se cambian los dos juntos
+    if (tipo === 'evento' && o) { const r2 = D.reuniones.find(x => x.id === 'brainstorming' && hecho(x) && /evento creado/.test(x.estado.detalle || '') && x.estado.detalle.slice(0, 16) === ymdL(new Date(o.s)) + ' ' + hm(new Date(o.s)) && tit(x) === o.t); if (r2) { r = r2; tipo = 'reunion'; id = r2.clave; } }
+    if (!o && !r) return;
+    const det = r ? r.estado.detalle : '', d = r ? null : new Date(tipo === 'tarjeta' ? o.due : o.s);
+    const f0 = r ? det.slice(0, 10) : ymdL(d), h0 = r ? det.slice(11, 16) : tipo === 'tarjeta' ? (hm(d) === '12:00' ? '' : hm(d)) : o.dia ? '' : hm(d);
+    modal('<h3>¿Cuándo se hace?</h3><p>' + esc(r ? tit(r) : o.n || o.t) + '</p>' +
+      '<div class="two"><label class="field"><span>Fecha</span><input type="date" id="bF" min="' + ymdL(NOW) + '" value="' + esc(f0) + '"></label><label class="field"><span>Hora' + (r ? '' : ' (opcional)') + '</span><input type="time" id="bH" value="' + esc(h0) + '"></label></div>' +
+      '<p class="sub" style="color:var(--muted);margin:4px 0 0">' + (tipo === 'tarjeta' ? 'Se cambia también en Trello y en el Calendario anual.' : /evento creado/.test(det) || tipo === 'evento' ? 'Se cambia también en el calendario del equipo.' : 'Se cambia en el panel.') + '</p><div class="err"></div>' +
+      '<div class="acts"><button class="btn ghost" data-x>Cancelar</button><button class="btn y" data-ok>Guardar</button></div>', async m => {
+      const fecha = $('#bF', m).value, hora = $('#bH', m).value;
+      if (!fecha) throw new Error('Poné la fecha.');
+      if (r && !hora) throw new Error('Poné la hora.');
+      const j = await post({ action: 'brainFecha', tipo, id, fecha, hora }), s = new Date(fecha + 'T' + (hora || (tipo === 'tarjeta' ? '12:00' : '00:00')) + ':00');
+      if (tipo === 'tarjeta') {
+        o.due = j.due || s.toISOString();
+        Object.values((D.anual || {}).marcas || {}).forEach(a => (a.plan || []).forEach(x => { if (x.brainCard === id) { x.brainFecha = fecha; x.brainHora = hora; } }));
+      } else {
+        const e = o || (D.eventos || []).find(x => r && x.t === tit(r) && ymdL(new Date(x.s)) === f0);
+        if (e && !j.aviso) { const dur = new Date(e.f) - new Date(e.s); e.s = s.toISOString(); if (dur > 0) e.f = new Date(s.getTime() + dur).toISOString(); e.dia = !hora; e.id = j.id || e.id.replace(/@[\d-]+$/, '@' + fecha); }
+        if (r) r.estado = { estado: 'agendada', fecha: ahoraTxt(), detalle: j.detalle || fecha + ' ' + hora + det.slice(16) };
+      }
+      render(); toast(j.aviso ? esc(j.aviso) : '✓ Brainstorming: ' + corto(ymdD(fecha)) + (hora ? ' ' + hora : ''));
+    });
+  }
 
   async function actualizar() {
     if (S.sync) return;
