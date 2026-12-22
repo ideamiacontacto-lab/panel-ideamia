@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '4';
+  const VER = '5';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -191,7 +191,7 @@ a.pill:hover{filter:brightness(1.25)}
       '<li><b>Lo que no está en Trello</b> (fotos, pantalla, otra marca, un pedido suelto): <b>＋ Agregar</b>. Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer" con su fecha de entrega. Los extras los aprueba Joaquín.</li>' +
       '<li><b>¿Te equivocaste?</b> Tocá <b>Editar</b> y "Volver a para hacer". Si ya está aprobado, avisale a Joaquín.</li>' +
       '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>' +
-      (pres ? '<li><b>Presencialidad:</b> los días que Bauti fue a cada marca, del mes elegido. Es lo mismo que marca en la <b>Agenda</b> del panel: lo que se anota en un lado aparece en el otro. No suma a lo que se cobra.</li>' : '');
+      (pres ? '<li><b>Presencialidad:</b> los días que Bauti fue a cada marca, del mes elegido. Es lo mismo que marca en la <b>Agenda</b> del panel: lo que se anota en un lado aparece en el otro. El <b>pago mensual</b> lo carga Joaquín y entra en A cobrar de ese mes.</li>' : '');
     const proj = '<h4>Lo tuyo (project)</h4><ol>' +
       '<li><b>Todos / Bauti / Lu:</b> ves lo de cada uno o todo junto. Cada filmmaker ve solo lo suyo.</li>' +
       '<li><b>Montos:</b> los ponés vos desde <b>Editar</b> en cada video. Los que no tienen dicen "sin monto" en A cobrar.</li>' +
@@ -204,7 +204,8 @@ a.pill:hover{filter:brightness(1.25)}
 
   /* ---------- presencialidad (22/12/2026, Joaquín): solo Bauti, Lu no ----------
      Son las mismas asistencias que Bauti marca en la Agenda del panel (Registro del Sheet, clave film:bauti:asis:<fecha>:<marca>[:x…],
-     detalle "semanal|qué" o "extra|qué"): se leen y se guardan ahí, así no hay dos listas. No llevan monto. */
+     detalle "semanal|qué" o "extra|qué"): se leen y se guardan ahí, así no hay dos listas. Las visitas no llevan monto.
+     El pago es uno por mes: un extra más de Videos (marca escrita "Presencialidad", mes fijo), aprobado al cargarlo, así suma en A cobrar y Pagado. */
   const PRES_DE = 'bauti', PRES_PRE = 'film:' + PRES_DE + ':asis:';
   async function presCargar() {
     if (S.presCarga) return; S.presCarga = true; S.presErr = '';
@@ -221,18 +222,49 @@ a.pill:hover{filter:brightness(1.25)}
       return { clave: k, fecha: p[0], marca: p[1], extra: d[0] === 'extra', que: d.slice(1).join('|') };
     }).sort((a, b) => b.fecha.localeCompare(a.fecha));
   }
+  const PRES_MARCA = 'Presencialidad', esPagoPres = x => x.quien === PRES_DE && !x.card && !x.marca && x.mnombre === PRES_MARCA;
+  const pagoPres = mes => S.data.items.find(x => esPagoPres(x) && x.mesPago === mes);
+  function presPagoHtml() {
+    const P = S.data.esProj, x = pagoPres(S.mes), pagado = x && x.estado === 'pagado';
+    if (!x && !P) return '';
+    const pill = !x ? '<span class="pill">Sin cargar</span>' : pagado ? '<span class="pill ok">Pagado el ' + dm(x.pagado || S.data.hoy) + '</span>' : x.estado === 'cobrar' ? '<span class="pill y">Se paga el ' + dia(x.fechaPago || ultimoHabil(S.mes)) + '</span>' : '<span class="pill warn">Sin aprobar</span>';
+    return '<div class="fila" id="prespago"><div class="t"><div class="n">Pago mensual · ' + MES[Number(S.mes.slice(5)) - 1] + '</div><div class="pills">' + pill + '</div></div>' + (x ? '<div class="m' + (x.monto ? '">' + plata(x.monto) : ' v">sin monto') + '</div>' : '') +
+      (P ? '<div class="ac"><button class="btn sm' + (x ? '' : ' y') + '" id="prespm">' + (x ? 'Cambiar' : '＋ Poner monto') + '</button>' + (x && x.estado === 'cobrar' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '') + '</div>' : '') + '</div>';
+  }
+  function presPago() {
+    const mes = S.mes, x = pagoPres(mes), nom = MES[Number(mes.slice(5)) - 1] + ' ' + mes.slice(0, 4), hoy = S.data.hoy;
+    const ult = S.data.items.filter(z => esPagoPres(z) && z.monto && z.mesPago < mes).sort((a, b) => b.mesPago.localeCompare(a.mesPago))[0];
+    const m = modal('<h3>Pago mensual de presencialidad</h3><p class="q">Bauti · ' + nom + '. Es uno solo por mes, no por visita. Entra en A cobrar y se paga el ' + dia(ultimoHabil(mes)) + '.</p>' +
+      '<label class="field">Monto del mes<input id="mo" inputmode="numeric" value="' + esc(x ? x.monto || '' : ult ? ult.monto : '') + '"></label>' + (!x && ult ? '<p class="q">Es el mismo monto del último mes que cargaste: cambialo si hace falta.</p>' : '') +
+      '<div class="err" id="er"></div><div class="acts">' + (x && x.estado !== 'pagado' ? '<button class="btn link izq" id="del">Sacar el pago</button>' : '') + '<button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
+    const $ = q => m.querySelector(q); formatoPlata($('#mo')); $('#mo').focus();
+    $('[data-x]').onclick = () => m.remove();
+    const corre = async (b, f, ok) => { b.disabled = true; $('#er').textContent = ''; try { await f(); m.remove(); toast(ok); } catch (e) { b.disabled = false; $('#er').textContent = e.message; } };
+    if ($('#del')) $('#del').onclick = e => { if (confirm('¿Sacar el pago de presencialidad de ' + nom + '?')) corre(e.target, () => enviar({ op: 'borrar', id: x.id }), 'Pago sacado'); };
+    $('#ok').onclick = e => {
+      if (!Number($('#mo').value.replace(/\D/g, ''))) return $('#er').textContent = 'Poné el monto';
+      corre(e.target, async () => {
+        const y = pagoPres(mes);   // si un intento anterior quedó a medias, sigue con ese y no carga otro
+        await enviar({ op: 'guardar', id: y ? y.id : '', quien: PRES_DE, tipo: 'extra', titulo: 'Presencialidad de ' + nom, marca: '', mnombre: PRES_MARCA, mes, monto: $('#mo').value, guion: y ? y.guion : '',
+          producido: y && y.producido ? y.producido : mes === hoy.slice(0, 7) ? hoy : ultimoHabil(mes), obs: y ? y.obs : '' });
+        const z = pagoPres(mes); if (!z) throw new Error('No se pudo confirmar el pago: actualizá la página');
+        if (z.estado === 'producido') await enviar({ op: 'aprobar', id: z.id });
+      }, '✓ Pago guardado');
+    };
+  }
   function presHtml(hoy) {
     const mes = MES[Number(S.mes.slice(5)) - 1].toLowerCase(), L = presLista().filter(a => a.fecha.slice(0, 7) === S.mes), fue = L.filter(a => a.fecha <= hoy), nX = fue.filter(a => a.extra).length;
     const res = !S.pres ? mes : mes + ' · ' + fue.length + (fue.length === 1 ? ' visita' : ' visitas') + (nX ? ' (' + nX + ' extra)' : '') + (L.length > fue.length ? ' · ' + (L.length - fue.length) + ' por venir' : '');
     const fila = a => '<div class="fila"><div class="d">' + dm(a.fecha) + '<small>' + dia(a.fecha).slice(0, 3) + '</small></div><div class="t"><div class="n">' + esc(nomMarca(a)) + '</div><div class="pills"><span class="pill ' + (a.extra ? 'y">Extra' : 'ok">Cobertura semanal') + '</span>' + (a.fecha > hoy ? '<span class="pill">Planeado</span>' : '') + '</div>' + (a.que ? '<div class="obs">' + esc(a.que) + '</div>' : '') + '</div><div class="ac"><button class="btn sm" data-presq="' + esc(a.clave) + '">Quitar</button></div></div>';
-    return '<div class="grupo">Presencialidad <span>' + res + '</span>' + ii('Los días que Bauti fue a cada marca. Es lo mismo que marca en la Agenda del panel: lo que se anota en un lado aparece en el otro. No suma a lo que se cobra.') +
-      (S.pres ? '<button class="btn sm" id="presmas" style="margin-left:auto">＋ Anotar visita</button>' : '') + '</div>' +
+    return '<div class="grupo">Presencialidad <span>' + res + '</span>' + ii('Los días que Bauti fue a cada marca. Es lo mismo que marca en la Agenda del panel: lo que se anota en un lado aparece en el otro. El pago mensual es uno solo por mes, no por visita: entra en A cobrar.') +
+      (S.pres ? '<button class="btn sm" id="presmas" style="margin-left:auto">＋ Anotar visita</button>' : '') + '</div>' + presPagoHtml() +
       (S.pres ? (L.length ? L.map(fila).join('') : '<div class="empty">No hay visitas anotadas en ' + mes + '.</div>') : S.presErr ? '<div class="empty">No se pudo cargar la presencialidad: ' + esc(S.presErr) + ' <button class="btn sm" id="presre">Reintentar</button></div>' : '<div class="empty">Cargando…</div>');
   }
   function presEventos() {
     if (!S.pres && !S.presErr) presCargar();
     const mas = app.querySelector('#presmas'), re = app.querySelector('#presre');
     if (mas) mas.onclick = presAnotar;
+    if (app.querySelector('#prespm')) app.querySelector('#prespm').onclick = presPago;
     if (re) re.onclick = () => { S.presErr = ''; pintar(); };
     app.querySelectorAll('[data-presq]').forEach(b => b.onclick = () => { const a = presLista().find(z => z.clave === b.dataset.presq); if (a && confirm('¿Quitar la visita a ' + nomMarca(a) + ' del ' + dm(a.fecha) + '?')) presGuardar(a.clave, a.marca, null); });
   }
@@ -301,7 +333,7 @@ a.pill:hover{filter:brightness(1.25)}
         /^https?:\/\//i.test(x.trello || '') ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
       const m = tipo === 'hacer' ? '' : x.monto ? '<div class="m">' + plata(x.monto) + '</div>' : '<div class="m v">sin monto</div>';
       const acc = tipo === 'hacer' ? (x.card ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button> ') + '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
-        : (tipo === 'pag' && !P ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>') +
+        : ((tipo === 'pag' || esPagoPres(x)) && !P ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>') +
           (P && tipo === 'prod' ? '<button class="btn ok sm" data-apr="' + esc(x.id) + '">Aprobar</button>' : '') +
           (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
       return '<div class="fila">' + izq + '<div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills">' + pills + '</div>' + (x.obs ? '<div class="obs">' + esc(x.obs) + '</div>' : '') + '</div>' + m + '<div class="ac">' + acc + '</div></div>';
