@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '8';
+  const VER = '9';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -367,6 +367,7 @@ a.pill:hover{filter:brightness(1.25)}
       return G.map(g => { const open = true;
         return '<details class="mesg ' + g.cls + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.tit) + '</b><span>' + g.l.length + (g.l.length === 1 ? ' video' : ' videos') + (g.sub ? ' · ' + g.sub : '') + '</span><i>▶</i></summary>' + g.l.map(x => fila(x, 'hacer')).join('') + '</details>'; }).join('');
     };
+    const desglose = A => { const pr = A.filter(esPagoPres); if (!pr.length && !conPres) return ''; const vi = A.filter(x => !esPagoPres(x)); return '<small class="desg">Videos ' + (plata(monto(vi)) || '$ 0') + ' · Presencialidad ' + (plata(monto(pr)) || '$ 0') + '</small>'; };
     const grupo = (tit, ayuda, A, tipo, vacio, info) => '<div class="grupo">' + tit + ' <span>' + ayuda + '</span>' + (info ? ii(info) : '') + '</div>' + (A.length ? A.map(x => fila(x, tipo)).join('') : '<div class="empty">' + vacio + '</div>');
     app.innerHTML =
       '<div class="top"><div><div class="kick">Ideamia · Filmmakers</div><h1>Vi<b>deos</b></h1></div><div class="yo">' + esc(yo.nombre) + '<button id="salir">cambiar</button></div></div>' +
@@ -378,8 +379,9 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="meses">' + MES.map((n, i) => { const m = anio + '-' + dd(i + 1), t = totMes(m); const h = cuentaH(m) + (m === mesHoy ? hacer.filter(x => !x.ent || x.ent < hoy).length : 0); return '<button data-mes="' + m + '" class="' + (m === S.mes ? 'on' : t || h ? '' : 'vacio') + '"><span>' + n.slice(0, 3) + '</span><b>' + kplata(t) + '</b><small class="' + (h ? 'h' : '') + '">' + (h ? h + ' a hacer' : '·') + '</small></button>'; }).join('') + '</div>' +
       '<div class="tot"><div><span>Para hacer' + ii('Videos que hay que entregar en el mes elegido. En el mes de hoy también cuentan los atrasados y los que no tienen fecha.') + '</span><b>' + hacerMes.length + '</b><small>para entregar en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div>' +
       '<div><span>Producidos' + ii('Los marcaste como producidos, pero en Producción todavía no pasaron la tarjeta a Material listo para entregar. Cuando la pasan, van solos a A cobrar.') + '</span><b>' + prodMes.length + '</b><small>esperando aprobación</small></div>' +
-      '<div class="cob"><span>A cobrar' + ii('Videos aprobados que se cobran este mes. Se pagan el último día hábil del mes en que se produjeron. Si dice sin monto, falta que Joaquín cargue cuánto es.') + '</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
-      '<div class="pag"><span>Pagado' + ii('Lo que Joaquín ya marcó como pagado de este mes.') + '</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
+      // 22/12/2026 (Joaquín): en A cobrar y Pagado se ve por separado cuánto es de videos y cuánto de presencialidad
+      '<div class="cob"><span>A cobrar' + ii('Videos aprobados que se cobran este mes. Se pagan el último día hábil del mes en que se produjeron. Si dice sin monto, falta que Joaquín cargue cuánto es.') + '</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small>' + desglose(cob) + '</div>' +
+      '<div class="pag"><span>Pagado' + ii('Lo que Joaquín ya marcó como pagado de este mes.') + '</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small>' + desglose(pag) + '</div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button>' + ii('Para lo que no está en Trello: fotos, pantalla, un video de otra marca o un pedido suelto. Si ya está hecho, poné la fecha de producción; si no, dejala vacía y queda en Para hacer.') + '<span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
       (conPres ? presHtml() : '') +
       '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span>' + ii('El número grande de cada video es el día en que hay que entregarlo: 2 días antes de que salga (si cae fin de semana, el viernes anterior). Rojo: atrasado. Naranja: hoy o mañana. Abajo dice cuándo sale.') + '<button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
