@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '5';
+  const VER = '6';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -191,7 +191,7 @@ a.pill:hover{filter:brightness(1.25)}
       '<li><b>Lo que no está en Trello</b> (fotos, pantalla, otra marca, un pedido suelto): <b>＋ Agregar</b>. Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer" con su fecha de entrega. Los extras los aprueba Joaquín.</li>' +
       '<li><b>¿Te equivocaste?</b> Tocá <b>Editar</b> y "Volver a para hacer". Si ya está aprobado, avisale a Joaquín.</li>' +
       '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>' +
-      (pres ? '<li><b>Presencialidad:</b> los días que Bauti fue a cada marca, del mes elegido. Es lo mismo que marca en la <b>Agenda</b> del panel: lo que se anota en un lado aparece en el otro. El <b>pago mensual</b> lo carga Joaquín y entra en A cobrar de ese mes.</li>' : '');
+      (pres ? '<li><b>Presencialidad:</b> es general por todo el mes, un solo monto. Lo carga Joaquín y entra en A cobrar de ese mes.</li>' : '');
     const proj = '<h4>Lo tuyo (project)</h4><ol>' +
       '<li><b>Todos / Bauti / Lu:</b> ves lo de cada uno o todo junto. Cada filmmaker ve solo lo suyo.</li>' +
       '<li><b>Montos:</b> los ponés vos desde <b>Editar</b> en cada video. Los que no tienen dicen "sin monto" en A cobrar.</li>' +
@@ -203,38 +203,21 @@ a.pill:hover{filter:brightness(1.25)}
   }
 
   /* ---------- presencialidad (22/12/2026, Joaquín): solo Bauti, Lu no ----------
-     Son las mismas asistencias que Bauti marca en la Agenda del panel (Registro del Sheet, clave film:bauti:asis:<fecha>:<marca>[:x…],
-     detalle "semanal|qué" o "extra|qué"): se leen y se guardan ahí, así no hay dos listas. Las visitas no llevan monto.
-     El pago es uno por mes: un extra más de Videos (marca escrita "Presencialidad", mes fijo), aprobado al cargarlo, así suma en A cobrar y Pagado. */
-  const PRES_DE = 'bauti', PRES_PRE = 'film:' + PRES_DE + ':asis:';
-  async function presCargar() {
-    if (S.presCarga) return; S.presCarga = true; S.presErr = '';
-    try {
-      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ k: clave(), p: PRES_DE }), { cache: 'no-store' }).then(r => r.json());
-      if (r.error || !r.film) throw new Error(r.mensaje || r.error || 'no llegaron los datos');
-      S.pres = r.film.est || {};
-    } catch (e) { S.presErr = e.message; }
-    S.presCarga = false; if (S.data) pintar();
-  }
-  function presLista() {
-    return Object.keys(S.pres || {}).filter(k => k.indexOf(PRES_PRE) === 0).map(k => {
-      const p = k.slice(PRES_PRE.length).split(':'), d = String(S.pres[k].detalle || '').split('|');
-      return { clave: k, fecha: p[0], marca: p[1], extra: d[0] === 'extra', que: d.slice(1).join('|') };
-    }).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  }
+     Es general por el mes: un solo renglón con su monto, sin visitas ni semanas (los días que va los sigue marcando en la Agenda del panel).
+     Se guarda como un extra más de Videos (marca escrita "Presencialidad", mes fijo), aprobado al cargarlo, así suma en A cobrar y Pagado. */
+  const PRES_DE = 'bauti';
   const PRES_MARCA = 'Presencialidad', esPagoPres = x => x.quien === PRES_DE && !x.card && !x.marca && x.mnombre === PRES_MARCA;
   const pagoPres = mes => S.data.items.find(x => esPagoPres(x) && x.mesPago === mes);
   function presPagoHtml() {
     const P = S.data.esProj, x = pagoPres(S.mes), pagado = x && x.estado === 'pagado';
-    if (!x && !P) return '';
     const pill = !x ? '<span class="pill">Sin cargar</span>' : pagado ? '<span class="pill ok">Pagado el ' + dm(x.pagado || S.data.hoy) + '</span>' : x.estado === 'cobrar' ? '<span class="pill y">Se paga el ' + dia(x.fechaPago || ultimoHabil(S.mes)) + '</span>' : '<span class="pill warn">Sin aprobar</span>';
-    return '<div class="fila" id="prespago"><div class="t"><div class="n">Pago mensual · ' + MES[Number(S.mes.slice(5)) - 1] + '</div><div class="pills">' + pill + '</div></div>' + (x ? '<div class="m' + (x.monto ? '">' + plata(x.monto) : ' v">sin monto') + '</div>' : '') +
+    return '<div class="fila" id="prespago"><div class="t"><div class="n">Presencialidad de ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</div><div class="pills">' + pill + '</div></div>' + (x ? '<div class="m' + (x.monto ? '">' + plata(x.monto) : ' v">sin monto') + '</div>' : '') +
       (P ? '<div class="ac"><button class="btn sm' + (x ? '' : ' y') + '" id="prespm">' + (x ? 'Cambiar' : '＋ Poner monto') + '</button>' + (x && x.estado === 'cobrar' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '') + '</div>' : '') + '</div>';
   }
   function presPago() {
     const mes = S.mes, x = pagoPres(mes), nom = MES[Number(mes.slice(5)) - 1] + ' ' + mes.slice(0, 4), hoy = S.data.hoy;
     const ult = S.data.items.filter(z => esPagoPres(z) && z.monto && z.mesPago < mes).sort((a, b) => b.mesPago.localeCompare(a.mesPago))[0];
-    const m = modal('<h3>Pago mensual de presencialidad</h3><p class="q">Bauti · ' + nom + '. Es uno solo por mes, no por visita. Entra en A cobrar y se paga el ' + dia(ultimoHabil(mes)) + '.</p>' +
+    const m = modal('<h3>Pago mensual de presencialidad</h3><p class="q">Bauti · ' + nom + '. Es general por todo el mes. Entra en A cobrar y se paga el ' + dia(ultimoHabil(mes)) + '.</p>' +
       '<label class="field">Monto del mes<input id="mo" inputmode="numeric" value="' + esc(x ? x.monto || '' : ult ? ult.monto : '') + '"></label>' + (!x && ult ? '<p class="q">Es el mismo monto del último mes que cargaste: cambialo si hace falta.</p>' : '') +
       '<div class="err" id="er"></div><div class="acts">' + (x && x.estado !== 'pagado' ? '<button class="btn link izq" id="del">Sacar el pago</button>' : '') + '<button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
     const $ = q => m.querySelector(q); formatoPlata($('#mo')); $('#mo').focus();
@@ -252,50 +235,7 @@ a.pill:hover{filter:brightness(1.25)}
       }, '✓ Pago guardado');
     };
   }
-  function presHtml(hoy) {
-    const mes = MES[Number(S.mes.slice(5)) - 1].toLowerCase(), L = presLista().filter(a => a.fecha.slice(0, 7) === S.mes), fue = L.filter(a => a.fecha <= hoy), nX = fue.filter(a => a.extra).length;
-    const res = !S.pres ? mes : mes + ' · ' + fue.length + (fue.length === 1 ? ' visita' : ' visitas') + (nX ? ' (' + nX + ' extra)' : '') + (L.length > fue.length ? ' · ' + (L.length - fue.length) + ' por venir' : '');
-    const fila = a => '<div class="fila"><div class="d">' + dm(a.fecha) + '<small>' + dia(a.fecha).slice(0, 3) + '</small></div><div class="t"><div class="n">' + esc(nomMarca(a)) + '</div><div class="pills"><span class="pill ' + (a.extra ? 'y">Extra' : 'ok">Cobertura semanal') + '</span>' + (a.fecha > hoy ? '<span class="pill">Planeado</span>' : '') + '</div>' + (a.que ? '<div class="obs">' + esc(a.que) + '</div>' : '') + '</div><div class="ac"><button class="btn sm" data-presq="' + esc(a.clave) + '">Quitar</button></div></div>';
-    return '<div class="grupo">Presencialidad <span>' + res + '</span>' + ii('Los días que Bauti fue a cada marca. Es lo mismo que marca en la Agenda del panel: lo que se anota en un lado aparece en el otro. El pago mensual es uno solo por mes, no por visita: entra en A cobrar.') +
-      (S.pres ? '<button class="btn sm" id="presmas" style="margin-left:auto">＋ Anotar visita</button>' : '') + '</div>' + presPagoHtml() +
-      (S.pres ? (L.length ? L.map(fila).join('') : '<div class="empty">No hay visitas anotadas en ' + mes + '.</div>') : S.presErr ? '<div class="empty">No se pudo cargar la presencialidad: ' + esc(S.presErr) + ' <button class="btn sm" id="presre">Reintentar</button></div>' : '<div class="empty">Cargando…</div>');
-  }
-  function presEventos() {
-    if (!S.pres && !S.presErr) presCargar();
-    const mas = app.querySelector('#presmas'), re = app.querySelector('#presre');
-    if (mas) mas.onclick = presAnotar;
-    if (app.querySelector('#prespm')) app.querySelector('#prespm').onclick = presPago;
-    if (re) re.onclick = () => { S.presErr = ''; pintar(); };
-    app.querySelectorAll('[data-presq]').forEach(b => b.onclick = () => { const a = presLista().find(z => z.clave === b.dataset.presq); if (a && confirm('¿Quitar la visita a ' + nomMarca(a) + ' del ' + dm(a.fecha) + '?')) presGuardar(a.clave, a.marca, null); });
-  }
-  // se ve al instante y se guarda de fondo; si falla, vuelve como estaba
-  async function presGuardar(k, marca, detalle) {
-    const pres = S.pres, antes = pres[k], quita = detalle == null;
-    if (quita) delete pres[k]; else pres[k] = { estado: 'hecho', detalle };
-    pintar(); toast(quita ? 'Visita quitada' : '✓ Visita anotada');
-    try {
-      const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'marcar', tipo: 'film', k: clave(), persona: S.persona, clave: k, marca, estado: quita ? 'deshacer' : 'hecho', detalle: detalle || '', periodo: '' }) }).then(r => r.json());
-      if (r.error) throw new Error(r.mensaje || r.error);
-    } catch (e) { if (antes) pres[k] = antes; else delete pres[k]; if (S.data) pintar(); toast('✗ No se guardó: ' + e.message); }
-  }
-  function presAnotar() {
-    const D = S.data, suyas = (D.personas.find(p => p.clave === PRES_DE) || {}).marcas || [], op = L => L.map(m => '<option value="' + esc(m.slug) + '">' + esc(m.nombre) + '</option>').join('');
-    const m = modal('<h3>Anotar visita</h3><p class="q">Bauti · también aparece en su Agenda del panel. Si el día todavía no llegó, queda como planeado.</p>' +
-      '<div class="two"><label class="field">Día<input id="pf" type="date" value="' + D.hoy + '"></label><label class="field">Marca<select id="pm"><option value="">Elegí la marca</option>' + op(D.marcas.filter(z => suyas.indexOf(z.slug) >= 0)) + '<optgroup label="Otras marcas de Ideamia">' + op(D.marcas.filter(z => suyas.indexOf(z.slug) < 0)) + '</optgroup></select></label></div>' +
-      '<div class="field">Tipo<div class="seg" id="pt"><button data-t="semanal" class="on">Cobertura semanal</button><button data-t="extra">Algo extra</button></div></div>' +
-      '<label class="field">¿Qué fue a hacer? (obligatorio si es extra)<input id="pq" maxlength="200" placeholder="Evento, lanzamiento…"></label>' +
-      '<div class="err" id="er"></div><div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
-    const $ = s => m.querySelector(s), er = t => $('#er').textContent = t; let tipo = 'semanal';
-    m.querySelectorAll('#pt [data-t]').forEach(b => b.onclick = () => { tipo = b.dataset.t; m.querySelectorAll('#pt [data-t]').forEach(z => z.classList.toggle('on', z === b)); });
-    $('[data-x]').onclick = () => m.remove();
-    $('#ok').onclick = () => {
-      const f = $('#pf').value, s = $('#pm').value, q = $('#pq').value.trim().replace(/\|/g, '/');
-      if (!f) return er('Elegí el día'); if (!s) return er('Elegí la marca'); if (tipo === 'extra' && !q) return er('Contá qué fue a hacer');
-      const base = PRES_PRE + f + ':' + s;
-      if (tipo === 'semanal' && S.pres[base]) return er('Esa visita ya está anotada');
-      m.remove(); S.mes = f.slice(0, 7); presGuardar(tipo === 'extra' ? base + ':x' + Date.now().toString(36) : base, s, tipo + (q ? '|' + q : ''));
-    };
-  }
+  const presHtml = () => '<div class="grupo">Presencialidad <span>general del mes</span>' + ii('La presencialidad de Bauti, general por todo el mes. El monto lo carga Joaquín y entra en A cobrar de ese mes.') + '</div>' + presPagoHtml();
 
   /* ---------- vista ---------- */
   const nomMarca = x => { const m = (S.data.marcas || []).find(z => z.slug === x.marca); return m ? m.nombre : (x.mnombre || 'Otra marca'); };
@@ -367,21 +307,21 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="cob"><span>A cobrar' + ii('Videos aprobados que se cobran este mes. Se pagan el último día hábil del mes en que se produjeron. Si dice sin monto, falta que Joaquín cargue cuánto es.') + '</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado' + ii('Lo que Joaquín ya marcó como pagado de este mes.') + '</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button>' + ii('Para lo que no está en Trello: fotos, pantalla, un video de otra marca o un pedido suelto. Si ya está hecho, poné la fecha de producción; si no, dejala vacía y queda en Para hacer.') + '<span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
-      (conPres ? presHtml(hoy) : '') +
+      (conPres ? presHtml() : '') +
       '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span>' + ii('El número grande de cada video es el día en que hay que entregarlo: 2 días antes de que salga (si cae fin de semana, el viernes anterior). Rojo: atrasado. Naranja: hoy o mañana. Abajo dice cuándo sale.') + '<button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.', 'Esperan que en Producción pasen la tarjeta a Material listo para entregar. Si te equivocaste, Editar y Volver a para hacer.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.', 'Aprobados: se pagan el último día hábil del mes en que se produjeron. Si quedó alguno de un mes anterior sin pagar, aparece en el mes de hoy.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.', 'Lo que ya se pagó de este mes, con el día en que se marcó como pagado.') +
       '';
     app.querySelector('#como').ontoggle = e => lsSet('vid:como', e.target.open ? 'si' : 'no');
-    app.querySelector('#salir').onclick = () => { S.data = null; S.pres = null; S.persona = ''; gate(''); };
+    app.querySelector('#salir').onclick = () => { S.data = null; S.persona = ''; gate(''); };
     app.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { S.ver = b.dataset.ver; lsSet('vid:ver', S.ver); pintar(); });
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
     app.querySelector('#extra').onclick = () => editar(null);
     app.querySelectorAll('[data-pinb]').forEach(a => a.onclick = async e => { e.preventDefault(); const k = a.dataset.pinb; if (!confirm('¿Borrar la clave personal de ' + nomPers(k) + '? La próxima vez que entre va a crear una nueva.')) return; try { await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'videos', op: 'pinBorrar', quien: k, k: clave(), persona: S.persona }) }).then(r => r.json()).then(r => { if (r.error) throw new Error(r.mensaje || r.error); }); toast('Listo: la crea de nuevo al entrar'); cargar(); } catch (er) { toast(er.message); } });
     if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null, true);   // 15/12: para hacer = sin fecha de producción
-    if (conPres) presEventos();
+    if (app.querySelector('#prespm')) app.querySelector('#prespm').onclick = presPago;
     const it = id => D.items.find(x => x.id === id);
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
