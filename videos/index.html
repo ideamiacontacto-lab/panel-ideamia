@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '3';
+  const VER = '4';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -181,7 +181,7 @@ a.pill:hover{filter:brightness(1.25)}
     addEventListener('scroll', () => { if (fija) ocultar(); else box.classList.remove('ver'); }, { passive: true });
   })();
   // "Cómo usar": arriba de todo, abierto la primera vez; después queda como lo dejaron
-  function comoUsar(P) {
+  function comoUsar(P, pres) {
     const abierto = lsGet('vid:como') !== 'no';
     const comun = '<li><b>Elegí el mes arriba.</b> Cada mes muestra lo que se cobra (número grande) y cuántos videos hay que entregar ("N a hacer"). Abajo aparece solo lo de ese mes.</li>' +
       '<li><b>Para hacer:</b> salen solos de los tableros de Producción de Trello. El número grande es el <b>día de entrega: 2 días antes de que salga</b> (si cae sábado o domingo, el viernes anterior). <span style="color:var(--bad)">Rojo</span> = atrasado, <span style="color:var(--warn)">naranja</span> = hoy o mañana. Tiene el link al guion y a la tarjeta de Trello.</li>' +
@@ -190,7 +190,8 @@ a.pill:hover{filter:brightness(1.25)}
       '<li><b>Cuándo se cobra:</b> el pago va al <b>mes en que se produjo</b>, no al que entró ni al que se publica, y se paga el <b>último día hábil</b> de ese mes. Ej.: producido el 28/12 y publicado el 5/1, se paga el 31/12.</li>' +
       '<li><b>Lo que no está en Trello</b> (fotos, pantalla, otra marca, un pedido suelto): <b>＋ Agregar</b>. Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer" con su fecha de entrega. Los extras los aprueba Joaquín.</li>' +
       '<li><b>¿Te equivocaste?</b> Tocá <b>Editar</b> y "Volver a para hacer". Si ya está aprobado, avisale a Joaquín.</li>' +
-      '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>';
+      '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>' +
+      (pres ? '<li><b>Presencialidad:</b> los días que Bauti fue a cada marca, del mes elegido. Es lo mismo que marca en la <b>Agenda</b> del panel: lo que se anota en un lado aparece en el otro. No suma a lo que se cobra.</li>' : '');
     const proj = '<h4>Lo tuyo (project)</h4><ol>' +
       '<li><b>Todos / Bauti / Lu:</b> ves lo de cada uno o todo junto. Cada filmmaker ve solo lo suyo.</li>' +
       '<li><b>Montos:</b> los ponés vos desde <b>Editar</b> en cada video. Los que no tienen dicen "sin monto" en A cobrar.</li>' +
@@ -199,6 +200,69 @@ a.pill:hover{filter:brightness(1.25)}
       '<li><b>Claves personales:</b> cada filmmaker crea la suya la primera vez que entra. Si se la olvida, tocás <b>borrar</b> y crea otra.</li></ol>';
     return '<details class="como"' + (abierto ? ' open' : '') + ' id="como"><summary>📘 Cómo usar esta página<i></i></summary><div class="in"><ol>' + comun + '</ol>' + (P ? proj : '') +
       '<p style="margin:10px 0 0;color:var(--mu)">En cada parte hay una <span class="ii" style="cursor:default">i</span>: pasá el mouse o tocala para ver qué es.</p></div></details>';
+  }
+
+  /* ---------- presencialidad (22/12/2026, Joaquín): solo Bauti, Lu no ----------
+     Son las mismas asistencias que Bauti marca en la Agenda del panel (Registro del Sheet, clave film:bauti:asis:<fecha>:<marca>[:x…],
+     detalle "semanal|qué" o "extra|qué"): se leen y se guardan ahí, así no hay dos listas. No llevan monto. */
+  const PRES_DE = 'bauti', PRES_PRE = 'film:' + PRES_DE + ':asis:';
+  async function presCargar() {
+    if (S.presCarga) return; S.presCarga = true; S.presErr = '';
+    try {
+      const r = await fetch(C.API_URL + '?' + new URLSearchParams({ k: clave(), p: PRES_DE }), { cache: 'no-store' }).then(r => r.json());
+      if (r.error || !r.film) throw new Error(r.mensaje || r.error || 'no llegaron los datos');
+      S.pres = r.film.est || {};
+    } catch (e) { S.presErr = e.message; }
+    S.presCarga = false; if (S.data) pintar();
+  }
+  function presLista() {
+    return Object.keys(S.pres || {}).filter(k => k.indexOf(PRES_PRE) === 0).map(k => {
+      const p = k.slice(PRES_PRE.length).split(':'), d = String(S.pres[k].detalle || '').split('|');
+      return { clave: k, fecha: p[0], marca: p[1], extra: d[0] === 'extra', que: d.slice(1).join('|') };
+    }).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  }
+  function presHtml(hoy) {
+    const mes = MES[Number(S.mes.slice(5)) - 1].toLowerCase(), L = presLista().filter(a => a.fecha.slice(0, 7) === S.mes), fue = L.filter(a => a.fecha <= hoy), nX = fue.filter(a => a.extra).length;
+    const res = !S.pres ? mes : mes + ' · ' + fue.length + (fue.length === 1 ? ' visita' : ' visitas') + (nX ? ' (' + nX + ' extra)' : '') + (L.length > fue.length ? ' · ' + (L.length - fue.length) + ' por venir' : '');
+    const fila = a => '<div class="fila"><div class="d">' + dm(a.fecha) + '<small>' + dia(a.fecha).slice(0, 3) + '</small></div><div class="t"><div class="n">' + esc(nomMarca(a)) + '</div><div class="pills"><span class="pill ' + (a.extra ? 'y">Extra' : 'ok">Cobertura semanal') + '</span>' + (a.fecha > hoy ? '<span class="pill">Planeado</span>' : '') + '</div>' + (a.que ? '<div class="obs">' + esc(a.que) + '</div>' : '') + '</div><div class="ac"><button class="btn sm" data-presq="' + esc(a.clave) + '">Quitar</button></div></div>';
+    return '<div class="grupo">Presencialidad <span>' + res + '</span>' + ii('Los días que Bauti fue a cada marca. Es lo mismo que marca en la Agenda del panel: lo que se anota en un lado aparece en el otro. No suma a lo que se cobra.') +
+      (S.pres ? '<button class="btn sm" id="presmas" style="margin-left:auto">＋ Anotar visita</button>' : '') + '</div>' +
+      (S.pres ? (L.length ? L.map(fila).join('') : '<div class="empty">No hay visitas anotadas en ' + mes + '.</div>') : S.presErr ? '<div class="empty">No se pudo cargar la presencialidad: ' + esc(S.presErr) + ' <button class="btn sm" id="presre">Reintentar</button></div>' : '<div class="empty">Cargando…</div>');
+  }
+  function presEventos() {
+    if (!S.pres && !S.presErr) presCargar();
+    const mas = app.querySelector('#presmas'), re = app.querySelector('#presre');
+    if (mas) mas.onclick = presAnotar;
+    if (re) re.onclick = () => { S.presErr = ''; pintar(); };
+    app.querySelectorAll('[data-presq]').forEach(b => b.onclick = () => { const a = presLista().find(z => z.clave === b.dataset.presq); if (a && confirm('¿Quitar la visita a ' + nomMarca(a) + ' del ' + dm(a.fecha) + '?')) presGuardar(a.clave, a.marca, null); });
+  }
+  // se ve al instante y se guarda de fondo; si falla, vuelve como estaba
+  async function presGuardar(k, marca, detalle) {
+    const pres = S.pres, antes = pres[k], quita = detalle == null;
+    if (quita) delete pres[k]; else pres[k] = { estado: 'hecho', detalle };
+    pintar(); toast(quita ? 'Visita quitada' : '✓ Visita anotada');
+    try {
+      const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'marcar', tipo: 'film', k: clave(), persona: S.persona, clave: k, marca, estado: quita ? 'deshacer' : 'hecho', detalle: detalle || '', periodo: '' }) }).then(r => r.json());
+      if (r.error) throw new Error(r.mensaje || r.error);
+    } catch (e) { if (antes) pres[k] = antes; else delete pres[k]; if (S.data) pintar(); toast('✗ No se guardó: ' + e.message); }
+  }
+  function presAnotar() {
+    const D = S.data, suyas = (D.personas.find(p => p.clave === PRES_DE) || {}).marcas || [], op = L => L.map(m => '<option value="' + esc(m.slug) + '">' + esc(m.nombre) + '</option>').join('');
+    const m = modal('<h3>Anotar visita</h3><p class="q">Bauti · también aparece en su Agenda del panel. Si el día todavía no llegó, queda como planeado.</p>' +
+      '<div class="two"><label class="field">Día<input id="pf" type="date" value="' + D.hoy + '"></label><label class="field">Marca<select id="pm"><option value="">Elegí la marca</option>' + op(D.marcas.filter(z => suyas.indexOf(z.slug) >= 0)) + '<optgroup label="Otras marcas de Ideamia">' + op(D.marcas.filter(z => suyas.indexOf(z.slug) < 0)) + '</optgroup></select></label></div>' +
+      '<div class="field">Tipo<div class="seg" id="pt"><button data-t="semanal" class="on">Cobertura semanal</button><button data-t="extra">Algo extra</button></div></div>' +
+      '<label class="field">¿Qué fue a hacer? (obligatorio si es extra)<input id="pq" maxlength="200" placeholder="Evento, lanzamiento…"></label>' +
+      '<div class="err" id="er"></div><div class="acts"><button class="btn" data-x>Cancelar</button><button class="btn y" id="ok">Guardar</button></div>');
+    const $ = s => m.querySelector(s), er = t => $('#er').textContent = t; let tipo = 'semanal';
+    m.querySelectorAll('#pt [data-t]').forEach(b => b.onclick = () => { tipo = b.dataset.t; m.querySelectorAll('#pt [data-t]').forEach(z => z.classList.toggle('on', z === b)); });
+    $('[data-x]').onclick = () => m.remove();
+    $('#ok').onclick = () => {
+      const f = $('#pf').value, s = $('#pm').value, q = $('#pq').value.trim().replace(/\|/g, '/');
+      if (!f) return er('Elegí el día'); if (!s) return er('Elegí la marca'); if (tipo === 'extra' && !q) return er('Contá qué fue a hacer');
+      const base = PRES_PRE + f + ':' + s;
+      if (tipo === 'semanal' && S.pres[base]) return er('Esa visita ya está anotada');
+      m.remove(); S.mes = f.slice(0, 7); presGuardar(tipo === 'extra' ? base + ':x' + Date.now().toString(36) : base, s, tipo + (q ? '|' + q : ''));
+    };
   }
 
   /* ---------- vista ---------- */
@@ -220,6 +284,7 @@ a.pill:hover{filter:brightness(1.25)}
     const mesHoy = hoy.slice(0, 7), enMesH = x => x.ent ? x.ent.slice(0, 7) === S.mes || (S.mes === mesHoy && x.ent < hoy) : S.mes === mesHoy;
     const hacerMes = hacer.filter(enMesH), cuentaH = m => hacer.filter(x => x.ent && x.ent.slice(0, 7) === m).length;
     const totMes = m => monto(L.filter(x => x.mesPago === m && (x.estado === 'cobrar' || x.estado === 'pagado')));
+    const conPres = (P ? ver : D.yo.clave) === PRES_DE;
     const yo = D.yo, persona = ver ? nomPers(ver) : P ? 'Todos' : yo.nombre;
     const fila = (x, tipo) => {
       const vence = x.fechaPago && x.fechaPago < hoy && x.estado === 'cobrar';
@@ -260,7 +325,7 @@ a.pill:hover{filter:brightness(1.25)}
     app.innerHTML =
       '<div class="top"><div><div class="kick">Ideamia · Filmmakers</div><h1>Vi<b>deos</b></h1></div><div class="yo">' + esc(yo.nombre) + '<button id="salir">cambiar</button></div></div>' +
       '<p class="sub">' + (P ? 'Lo que produce cada filmmaker y lo que hay que pagarle.' : 'Tus videos: los que tenés para hacer (salen de Trello), los que ya produjiste y lo que vas a cobrar.') +
-      ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' + comoUsar(P) +
+      ' El pago va al mes en que se produce el video y se paga el último día hábil de ese mes.</p>' + comoUsar(P, conPres) +
       (P ? '<div class="ps" style="margin-bottom:12px"><button class="chip' + (!ver ? ' on' : '') + '" data-ver="">Todos</button>' + D.personas.map(p => '<button class="chip' + (ver === p.clave ? ' on' : '') + '" data-ver="' + esc(p.clave) + '">' + esc(p.nombre) + '</button>').join('') + '</div>' : '') +
       (P ? '<p class="sub" style="font-size:12.5px;margin:-4px 0 12px">Claves personales' + ii('Cada filmmaker entra con la clave del equipo y además con una clave personal que crea la primera vez. Así nadie ve lo del otro. Si alguno se la olvida, tocá borrar y la crea de nuevo al entrar.') + ': ' + D.personas.map(p => esc(p.nombre) + ' ' + (p.pin ? '✓ <a href="#" data-pinb="' + esc(p.clave) + '">borrar</a>' : '<span style="color:var(--warn)">sin crear todavía</span>')).join(' · ') + '</p>' : '') +
       '<div class="anio"><button data-an="-1">‹</button><b style="color:var(--tx)">' + anio + '</b><button data-an="1">›</button><span>· tocá un mes para ver qué hay que entregar y lo que se cobra</span>' + ii('Cada mes muestra arriba lo que se cobra ese mes (entregados y pagados, según el mes en que se produjo cada video) y abajo cuántos videos hay que entregar. El mes amarillo es el que estás viendo.') + '</div>' +
@@ -270,19 +335,21 @@ a.pill:hover{filter:brightness(1.25)}
       '<div class="cob"><span>A cobrar' + ii('Videos aprobados que se cobran este mes. Se pagan el último día hábil del mes en que se produjeron. Si dice sin monto, falta que Joaquín cargue cuánto es.') + '</span><b>' + (plata(monto(cob)).replace('$ ', '$') || '$0') + '</b><small>' + cob.length + ' · se paga el ' + dia(fPago) + (cob.some(x => !x.monto) ? ' · <span style="color:var(--warn)">' + cob.filter(x => !x.monto).length + ' sin monto</span>' : '') + '</small></div>' +
       '<div class="pag"><span>Pagado' + ii('Lo que Joaquín ya marcó como pagado de este mes.') + '</span><b>' + (plata(monto(pag)).replace('$ ', '$') || '$0') + '</b><small>' + pag.length + ' en ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</small></div></div>' +
       '<div class="barra"><button class="btn y" id="extra">＋ Agregar extra u otra marca</button>' + ii('Para lo que no está en Trello: fotos, pantalla, un video de otra marca o un pedido suelto. Si ya está hecho, poné la fecha de producción; si no, dejala vacía y queda en Para hacer.') + '<span class="der yo">' + esc(persona) + ' · ' + MES[Number(S.mes.slice(5)) - 1] + ' ' + anio + '</span></div>' +
+      (conPres ? presHtml(hoy) : '') +
       '<div class="grupo">Para hacer <span>' + MES[Number(S.mes.slice(5)) - 1] + ' · entregar por lo menos 2 días antes de que salga</span>' + ii('El número grande de cada video es el día en que hay que entregarlo: 2 días antes de que salga (si cae fin de semana, el viernes anterior). Rojo: atrasado. Naranja: hoy o mañana. Abajo dice cuándo sale.') + '<button class="btn sm" id="extra2" style="margin-left:auto">＋ Agregar a para hacer</button></div>' + porMes(hacerMes) +
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.', 'Esperan que en Producción pasen la tarjeta a Material listo para entregar. Si te equivocaste, Editar y Volver a para hacer.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.', 'Aprobados: se pagan el último día hábil del mes en que se produjeron. Si quedó alguno de un mes anterior sin pagar, aparece en el mes de hoy.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.', 'Lo que ya se pagó de este mes, con el día en que se marcó como pagado.') +
       '';
     app.querySelector('#como').ontoggle = e => lsSet('vid:como', e.target.open ? 'si' : 'no');
-    app.querySelector('#salir').onclick = () => { S.data = null; S.persona = ''; gate(''); };
+    app.querySelector('#salir').onclick = () => { S.data = null; S.pres = null; S.persona = ''; gate(''); };
     app.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { S.ver = b.dataset.ver; lsSet('vid:ver', S.ver); pintar(); });
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
     app.querySelector('#extra').onclick = () => editar(null);
     app.querySelectorAll('[data-pinb]').forEach(a => a.onclick = async e => { e.preventDefault(); const k = a.dataset.pinb; if (!confirm('¿Borrar la clave personal de ' + nomPers(k) + '? La próxima vez que entre va a crear una nueva.')) return; try { await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'videos', op: 'pinBorrar', quien: k, k: clave(), persona: S.persona }) }).then(r => r.json()).then(r => { if (r.error) throw new Error(r.mensaje || r.error); }); toast('Listo: la crea de nuevo al entrar'); cargar(); } catch (er) { toast(er.message); } });
     if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null, true);   // 15/12: para hacer = sin fecha de producción
+    if (conPres) presEventos();
     const it = id => D.items.find(x => x.id === id);
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
