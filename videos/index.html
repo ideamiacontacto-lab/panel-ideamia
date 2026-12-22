@@ -86,7 +86,7 @@ a.pill:hover{filter:brightness(1.25)}
 (function () {
   const C = window.PANEL_CONFIG || {}, app = document.getElementById('app');
   // 16/12/2026: si el navegador muestra una copia vieja de la página, pide la nueva una sola vez (subir VER en cada cambio)
-  const VER = '6';
+  const VER = '7';
   try {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
       const m = /const VER = '(\d+)'/.exec(t);
@@ -153,7 +153,7 @@ a.pill:hover{filter:brightness(1.25)}
       const r = await fetch(C.API_URL + '?' + new URLSearchParams({ action: 'videos', k: clave(), p: S.persona, pin: lsGet('vid:pin:' + S.persona) || '' }), { cache: 'no-store' }).then(r => r.json());
       if (r.error === 'pin' || r.error === 'pin_crear') { S.data = null; try { localStorage.removeItem('vid:cache:' + S.persona); localStorage.removeItem('vid:pin:' + S.persona); } catch (e) {} return pinForm(r.error === 'pin_crear', r.mensaje); }
       if (r.error) { S.data = null; return gate(r.mensaje || r.error); }
-      guardar(r); pintar();
+      guardar(r); pintar(); noCargar();
     } catch (e) { if (!S.data) app.innerHTML = '<div class="empty">No se pudo cargar: ' + esc(e.message) + '. Probá de nuevo en un rato.</div>'; }
   }
   function guardar(r) { S.data = r; lsSet('vid:cache:' + S.persona, JSON.stringify(r)); }
@@ -190,8 +190,9 @@ a.pill:hover{filter:brightness(1.25)}
       '<li><b>Cuándo se cobra:</b> el pago va al <b>mes en que se produjo</b>, no al que entró ni al que se publica, y se paga el <b>último día hábil</b> de ese mes. Ej.: producido el 28/12 y publicado el 5/1, se paga el 31/12.</li>' +
       '<li><b>Lo que no está en Trello</b> (fotos, pantalla, otra marca, un pedido suelto): <b>＋ Agregar</b>. Si todavía no está hecho, dejá vacía la fecha de producción y queda en "Para hacer" con su fecha de entrega. Los extras los aprueba Joaquín.</li>' +
       '<li><b>¿Te equivocaste?</b> Tocá <b>Editar</b> y "Volver a para hacer". Si ya está aprobado, avisale a Joaquín.</li>' +
+      '<li><b>¿Un video no va?</b> ' + (P ? 'Tocá <b>Borrar</b>. Si es de Trello, la tarjeta no se toca y lo podés volver a poner desde <b>Borrados</b>, abajo de todo.' : 'Los que cargaste vos los sacás con <b>Borrar</b>. Los de Trello los borra Joaquín.') + '</li>' +
       '<li><b>¿Falta un video o la fecha está mal?</b> Eso sale de Trello: se corrige en la tarjeta del SCL (fecha de salida) o en Producción, no acá.</li>' +
-      (pres ? '<li><b>Presencialidad:</b> es general por todo el mes, un solo monto. Lo carga Joaquín y entra en A cobrar de ese mes.</li>' : '');
+      (pres ? '<li><b>Presencialidad:</b> es general por todo el mes, un solo monto. Lo carga Joaquín y entra en A cobrar de ese mes. Para poder pagarla, Bauti tiene que haber marcado en la Agenda de su panel los días que fue.</li>' : '');
     const proj = '<h4>Lo tuyo (project)</h4><ol>' +
       '<li><b>Todos / Bauti / Lu:</b> ves lo de cada uno o todo junto. Cada filmmaker ve solo lo suyo.</li>' +
       '<li><b>Montos:</b> los ponés vos desde <b>Editar</b> en cada video. Los que no tienen dicen "sin monto" en A cobrar.</li>' +
@@ -208,11 +209,22 @@ a.pill:hover{filter:brightness(1.25)}
   const PRES_DE = 'bauti';
   const PRES_MARCA = 'Presencialidad', esPagoPres = x => x.quien === PRES_DE && !x.card && !x.marca && x.mnombre === PRES_MARCA;
   const pagoPres = mes => S.data.items.find(x => esPagoPres(x) && x.mesPago === mes);
+  /* 22/12/2026 (Joaquín): si Bauti no marcó en la Agenda de su panel ningún día de ese mes (que ya haya pasado), la presencialidad no se puede marcar pagada */
+  const diasPres = mes => S.dias ? S.dias.filter(f => f.slice(0, 7) === mes && f <= S.data.hoy).length : null;
+  const trabaPres = x => esPagoPres(x) && diasPres(x.mesPago) === 0;
+  async function puedePagar(x) {   // se vuelve a leer su Agenda justo antes de pagar
+    if (!esPagoPres(x)) return true;
+    const mes = x.mesPago; toast('Revisando la Agenda de Bauti…'); await noCargar(); const n = diasPres(mes);
+    if (n) return true;
+    toast(n === 0 ? 'Bauti no marcó ningún día en su Agenda de ese mes: no se puede pagar' : 'No se pudo leer la Agenda de Bauti: probá de nuevo'); return false;
+  }
+  const btnPagado = x => '<button class="btn ok sm" data-pag="' + esc(x.id) + '"' + (trabaPres(x) ? ' disabled title="Bauti no marcó ningún día en su Agenda de ese mes"' : '') + '>Pagado</button>';
   function presPagoHtml() {
     const P = S.data.esProj, x = pagoPres(S.mes), pagado = x && x.estado === 'pagado';
     const pill = !x ? '<span class="pill">Sin cargar</span>' : pagado ? '<span class="pill ok">Pagado el ' + dm(x.pagado || S.data.hoy) + '</span>' : x.estado === 'cobrar' ? '<span class="pill y">Se paga el ' + dia(x.fechaPago || ultimoHabil(S.mes)) + '</span>' : '<span class="pill warn">Sin aprobar</span>';
-    return '<div class="fila" id="prespago"><div class="t"><div class="n">Presencialidad de ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</div><div class="pills">' + pill + '</div></div>' + (x ? '<div class="m' + (x.monto ? '">' + plata(x.monto) : ' v">sin monto') + '</div>' : '') +
-      (P ? '<div class="ac"><button class="btn sm' + (x ? '' : ' y') + '" id="prespm">' + (x ? 'Cambiar' : '＋ Poner monto') + '</button>' + (x && x.estado === 'cobrar' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '') + '</div>' : '') + '</div>';
+    const n = diasPres(S.mes), dPill = n == null ? '<span class="pill">' + (S.diasErr ? 'No se pudo leer la Agenda' : 'Revisando la Agenda…') + '</span>' : n ? '<span class="pill ok">' + n + (n === 1 ? ' día marcado' : ' días marcados') + '</span>' : '<span class="pill bad">Ningún día marcado</span>';
+    return '<div class="fila" id="prespago"><div class="t"><div class="n">Presencialidad de ' + MES[Number(S.mes.slice(5)) - 1].toLowerCase() + '</div><div class="pills">' + pill + dPill + '</div>' + (n === 0 && !pagado ? '<div class="obs">' + (P ? 'Hasta que Bauti no marque en la Agenda de su panel los días que fue, no se puede marcar como pagado.' : 'Marcá en la Agenda de tu panel los días que fuiste: sin eso no se te puede pagar la presencialidad.') + '</div>' : '') + '</div>' + (x ? '<div class="m' + (x.monto ? '">' + plata(x.monto) : ' v">sin monto') + '</div>' : '') +
+      (P ? '<div class="ac"><button class="btn sm' + (x ? '' : ' y') + '" id="prespm">' + (x ? 'Cambiar' : '＋ Poner monto') + '</button>' + (x && x.estado === 'cobrar' ? btnPagado(x) : '') + '</div>' : '') + '</div>';
   }
   function presPago() {
     const mes = S.mes, x = pagoPres(mes), nom = MES[Number(mes.slice(5)) - 1] + ' ' + mes.slice(0, 4), hoy = S.data.hoy;
@@ -237,6 +249,51 @@ a.pill:hover{filter:brightness(1.25)}
   }
   const presHtml = () => '<div class="grupo">Presencialidad <span>general del mes</span>' + ii('La presencialidad de Bauti, general por todo el mes. El monto lo carga Joaquín y entra en A cobrar de ese mes.') + '</div>' + presPagoHtml();
 
+  /* ---------- borrar videos que no van (22/12/2026, Joaquín) ----------
+     Lo cargado a mano se borra de verdad. Lo de Trello volvería solo en la próxima lectura, así que se anota como "no va" en el Registro
+     (clave film:<filmmaker>:nova:<tarjeta>) y no se muestra en Para hacer; la tarjeta de Trello no se toca. Si igual la aprueban en Producción, aparece a cobrar. */
+  S.no = jget('vid:no') || {}; let noCambios = 0;   // { tarjeta: clave del Registro }
+  const noVa = x => !!x.card && x.estado === 'hacer' && !!S.no[x.card];
+  const noGuardar = () => lsSet('vid:no', JSON.stringify(S.no));
+  // lo que marcaron en el panel (Registro): los videos que no van y los días de presencialidad de Bauti
+  async function noCargar() {
+    const n = noCambios, antes = JSON.stringify([S.no, S.dias, S.diasErr]);
+    try {
+      const L = await Promise.all(S.data.personas.map(p => fetch(C.API_URL + '?' + new URLSearchParams({ k: clave(), p: p.clave }), { cache: 'no-store' }).then(r => r.json())));
+      if (L.some(r => r.error || !r.film)) throw new Error('sin datos');
+      const no = {}, dias = {};
+      L.forEach(r => Object.keys(r.film.est || {}).forEach(k => {
+        const m = /^film:[^:]+:nova:([0-9a-f]{24})$/.exec(k), a = k.split(':'); if (m) no[m[1]] = k;
+        if (a[1] === PRES_DE && a[2] === 'asis' && /^\d{4}-\d{2}-\d{2}$/.test(a[3])) dias[a[3]] = 1;
+      }));
+      if (n === noCambios) { S.no = no; noGuardar(); }
+      S.dias = Object.keys(dias).sort(); S.diasErr = false;
+    } catch (e) { S.dias = null; S.diasErr = true; }   // los borrados quedan como se vieron la última vez
+    if (S.data && JSON.stringify([S.no, S.dias, S.diasErr]) !== antes) pintar();
+  }
+  async function noMarcar(x, va) {
+    const antes = S.no[x.card], k = antes || 'film:' + x.quien + ':nova:' + x.card;
+    const pon = v => { noCambios++; if (v) S.no[x.card] = v; else delete S.no[x.card]; noGuardar(); if (S.data) pintar(); };
+    pon(va ? '' : k);
+    try {
+      const r = await fetch(C.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'marcar', tipo: 'film', k: clave(), persona: S.persona, clave: k, marca: x.marca || '', estado: va ? 'deshacer' : 'nova', detalle: x.titulo, periodo: '' }) }).then(r => r.json());
+      if (r.error) throw new Error(r.mensaje || r.error);
+    } catch (e) { pon(antes); throw e; }
+  }
+  const puedeBorrar = x => (x.estado === 'hacer' || x.estado === 'producido') && (S.data.esProj || (!x.card && !esPagoPres(x)));
+  async function borrarVideo(x) {
+    if (!confirm('¿Borrar "' + x.titulo + '"?' + (x.card ? '\n\nDeja de aparecer acá. La tarjeta de Trello no se toca, y abajo de todo lo podés volver a poner.' : '\n\nLo cargaste a mano: no se puede recuperar.'))) return false;
+    try {
+      if (x.card) { await noMarcar(x, false); if (!x.virtual) { try { await enviar({ op: 'borrar', id: x.id }); } catch (e) { await noMarcar(x, true).catch(() => {}); throw e; } } }
+      else await enviar({ op: 'borrar', id: x.id });
+      toast('Borrado'); return true;
+    } catch (e) { toast('✗ No se borró: ' + e.message); return false; }
+  }
+  function borradosHtml(L) {
+    return L.length ? '<details class="mesg" id="borrados"' + (S.verBorrados ? ' open' : '') + ' style="margin-top:26px"><summary><b>Borrados</b><span>' + L.length + (L.length === 1 ? ' video que no va' : ' videos que no van') + '</span><i>▶</i></summary>' +
+      L.map(x => '<div class="fila"><div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills"><span class="pill">' + esc(nomMarca(x)) + '</span></div></div><div class="ac"><button class="btn sm" data-vuelve="' + esc(x.id) + '">Volver a poner</button></div></div>').join('') + '</details>' : '';
+  }
+
   /* ---------- vista ---------- */
   const nomMarca = x => { const m = (S.data.marcas || []).find(z => z.slug === x.marca); return m ? m.nombre : (x.mnombre || 'Otra marca'); };
   const nomPers = k => ((S.data.personas || []).find(p => p.clave === k) || { nombre: k }).nombre;
@@ -244,7 +301,7 @@ a.pill:hover{filter:brightness(1.25)}
     const D = S.data, P = D.esProj, hoy = D.hoy;
     if (!S.mes) S.mes = hoy.slice(0, 7);
     const ver = P && D.personas.some(p => p.clave === S.ver) ? S.ver : '';
-    const L = D.items.filter(x => !ver || x.quien === ver);
+    const T = D.items.filter(x => !ver || x.quien === ver), L = T.filter(x => !noVa(x));
     const enMes = x => x.mesPago === S.mes, monto = A => A.reduce((s, x) => s + (Number(x.monto) || 0), 0);
     const hacer = L.filter(x => x.estado === 'hacer').map(x => Object.assign(x, { ent: x.entrega || entregaDe(x.salida) })).sort((a, b) => (a.ent || '9').localeCompare(b.ent || '9'));
     const prod = L.filter(x => x.estado === 'producido').sort((a, b) => (a.producido || '').localeCompare(b.producido || ''));
@@ -272,10 +329,11 @@ a.pill:hover{filter:brightness(1.25)}
         /^https?:\/\//i.test(x.guion || '') ? '<a class="pill b" href="' + esc(x.guion) + '" target="_blank" rel="noopener">📝 Guion</a>' : '',
         /^https?:\/\//i.test(x.trello || '') ? '<a class="pill" href="' + esc(x.trello) + '" target="_blank" rel="noopener">Trello ↗</a>' : ''].join('');
       const m = tipo === 'hacer' ? '' : x.monto ? '<div class="m">' + plata(x.monto) + '</div>' : '<div class="m v">sin monto</div>';
-      const acc = tipo === 'hacer' ? (x.card ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button> ') + '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
+      const bor = puedeBorrar(x) ? '<button class="btn link" style="font-size:12.5px" data-bor="' + esc(x.id) + '">Borrar</button>' : '';
+      const acc = bor + (tipo === 'hacer' ? (x.card ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button> ') + '<button class="btn y sm" data-prod="' + esc(x.id) + '">✓ Producido</button>'
         : ((tipo === 'pag' || esPagoPres(x)) && !P ? '' : '<button class="btn sm" data-ed="' + esc(x.id) + '">Editar</button>') +
           (P && tipo === 'prod' ? '<button class="btn ok sm" data-apr="' + esc(x.id) + '">Aprobar</button>' : '') +
-          (P && tipo === 'cob' ? '<button class="btn ok sm" data-pag="' + esc(x.id) + '">Pagado</button>' : '');
+          (P && tipo === 'cob' ? btnPagado(x) : ''));
       return '<div class="fila">' + izq + '<div class="t"><div class="n">' + esc(x.titulo) + '</div><div class="pills">' + pills + '</div>' + (x.obs ? '<div class="obs">' + esc(x.obs) + '</div>' : '') + '</div>' + m + '<div class="ac">' + acc + '</div></div>';
     };
     const manana = (() => { const p = hoy.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + 1, 12); return d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()); })();
@@ -312,9 +370,9 @@ a.pill:hover{filter:brightness(1.25)}
       grupo('Producidos', 'esperando que los aprueben en Producción', prod, 'prod', 'Nada esperando aprobación.', 'Esperan que en Producción pasen la tarjeta a Material listo para entregar. Si te equivocaste, Editar y Volver a para hacer.') +
       grupo('Entregado · a cobrar', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), cob, 'cob', 'Nada a cobrar en este mes todavía.', 'Aprobados: se pagan el último día hábil del mes en que se produjeron. Si quedó alguno de un mes anterior sin pagar, aparece en el mes de hoy.') +
       grupo('Pagado', MES[Number(S.mes.slice(5)) - 1].toLowerCase(), pag, 'pag', 'Nada pagado en este mes.', 'Lo que ya se pagó de este mes, con el día en que se marcó como pagado.') +
-      '';
+      (P ? borradosHtml(T.filter(noVa)) : '');
     app.querySelector('#como').ontoggle = e => lsSet('vid:como', e.target.open ? 'si' : 'no');
-    app.querySelector('#salir').onclick = () => { S.data = null; S.persona = ''; gate(''); };
+    app.querySelector('#salir').onclick = () => { S.data = null; S.dias = null; S.diasErr = false; S.persona = ''; gate(''); };
     app.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { S.ver = b.dataset.ver; lsSet('vid:ver', S.ver); pintar(); });
     app.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { S.mes = b.dataset.mes; pintar(); });
     app.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { S.mes = (anio + Number(b.dataset.an)) + S.mes.slice(4); pintar(); });
@@ -323,10 +381,13 @@ a.pill:hover{filter:brightness(1.25)}
     if (app.querySelector('#extra2')) app.querySelector('#extra2').onclick = () => editar(null, true);   // 15/12: para hacer = sin fecha de producción
     if (app.querySelector('#prespm')) app.querySelector('#prespm').onclick = presPago;
     const it = id => D.items.find(x => x.id === id);
+    app.querySelectorAll('[data-bor]').forEach(b => b.onclick = async () => { b.disabled = true; if (!await borrarVideo(it(b.dataset.bor))) b.disabled = false; });
+    app.querySelectorAll('[data-vuelve]').forEach(b => b.onclick = async () => { b.disabled = true; try { await noMarcar(it(b.dataset.vuelve), true); toast('Volvió a "para hacer"'); } catch (e) { toast('✗ No se guardó: ' + e.message); } });
+    if (app.querySelector('#borrados')) app.querySelector('#borrados').ontoggle = e => S.verBorrados = e.target.open;
     app.querySelectorAll('[data-prod]').forEach(b => b.onclick = () => producido(it(b.dataset.prod)));
     app.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editar(it(b.dataset.ed)));
     app.querySelectorAll('[data-apr]').forEach(b => b.onclick = () => accion(b, { op: 'aprobar', id: b.dataset.apr }, 'Aprobado: queda a cobrar'));
-    app.querySelectorAll('[data-pag]').forEach(b => b.onclick = () => accion(b, { op: 'pagado', id: b.dataset.pag }, '✓ Marcado como pagado'));
+    app.querySelectorAll('[data-pag]').forEach(b => b.onclick = async () => { const id = b.dataset.pag; b.disabled = true; if (!await puedePagar(it(id))) { b.disabled = trabaPres(it(id)); return; } accion(b, { op: 'pagado', id }, '✓ Marcado como pagado'); });
   }
   async function accion(btn, body, ok) { btn.disabled = true; await optimista(body, ok, x => { if (body.op === 'aprobar') { x.estado = 'cobrar'; x.mesPago = x.mesPago || String(x.producido || '').slice(0, 7); } if (body.op === 'pagado') x.estado = 'pagado'; }); }
   /* 16/12/2026: el cambio se ve al instante y se guarda de fondo; si el servidor dice que no, vuelve como estaba y avisa */
@@ -388,8 +449,8 @@ a.pill:hover{filter:brightness(1.25)}
     m.querySelectorAll('#tp [data-t]').forEach(b => b.onclick = () => { tipo = b.dataset.t; m.querySelectorAll('#tp [data-t]').forEach(z => z.classList.toggle('on', z === b)); });
     if ($('#ma')) $('#ma').onchange = () => { $('#otraW').style.display = $('#ma').value === '__otra' ? '' : 'none'; if ($('#ma').value === '__otra') $('#mn').focus(); };
     m.querySelector('[data-x]').onclick = () => m.remove();
-    m.querySelectorAll('[data-op]').forEach(b => b.onclick = async () => { const op = b.dataset.op; b.disabled = true; try { await enviar({ op: op.replace('0', ''), id: x.id, v: !/0$/.test(op) }); m.remove(); toast('Listo'); } catch (e) { b.disabled = false; er(e.message); } });
-    if ($('#del')) $('#del').onclick = async () => { if (!confirm('¿Borrar "' + x.titulo + '"?')) return; try { await enviar({ op: 'borrar', id: x.id }); m.remove(); toast('Borrado'); } catch (e) { er(e.message); } };
+    m.querySelectorAll('[data-op]').forEach(b => b.onclick = async () => { const op = b.dataset.op; b.disabled = true; if (op === 'pagado' && !await puedePagar(x)) { b.disabled = false; return; } try { await enviar({ op: op.replace('0', ''), id: x.id, v: !/0$/.test(op) }); m.remove(); toast('Listo'); } catch (e) { b.disabled = false; er(e.message); } });
+    if ($('#del')) $('#del').onclick = async () => { if (puedeBorrar(x)) { if (await borrarVideo(x)) m.remove(); return; } if (!confirm('¿Borrar "' + x.titulo + '"?')) return; try { await enviar({ op: 'borrar', id: x.id }); m.remove(); toast('Borrado'); } catch (e) { er(e.message); } };
     if ($('#des')) $('#des').onclick = async () => { try { await enviar({ op: 'deshacer', id: x.id }); m.remove(); toast('Volvió a "para hacer"'); } catch (e) { er(e.message); } };
     $('#ok').onclick = async e => {
       const body = { op: 'guardar', id: nuevo ? '' : x.id, producido: $('#f').value, monto: P ? $('#mo').value : undefined, obs: $('#ob').value };
