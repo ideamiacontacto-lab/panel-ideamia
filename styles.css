@@ -2266,3 +2266,7 @@ div.pz-b1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cp-falta{color:var(--warn)}
 .cp-doc{opacity:.6}
 .cp-doc:hover{opacity:1}
+/* 22/12/2026: asistencia separada en grabar reel y presencialidad de historias */
+.pr-cus{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.pr-cu{flex:1 1 200px;border:1px solid var(--line,#2a2a2a);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.pr-cu b{font-size:13px}.pr-cu span{font-size:12px;opacity:.75}

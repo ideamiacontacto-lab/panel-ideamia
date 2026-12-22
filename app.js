@@ -2609,7 +2609,7 @@
     const nCmp = CMP.data && CMP.quien === 'project' ? (CMP.data.teToca || []).length : 0;
     const NAV = S.movil
       ? [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['pmas', 'Más', I.grid, fotosPend(), true]]
-      : [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['agenda', 'Agenda', I.cal, nAgp], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['freelance', 'Freelance', I.msg, frlPend(), true], ['extras', 'Extras', I.inbox, 0], ['fotos', 'Fotos', I.cam, fotosPend(), true], ['anual', 'Anual', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['registro', 'Registro', I.inbox, 0]];
+      : [['mio', 'Mi día', I.check, n, true], ['campanas', 'Campañas', I.flag, nCmp, true], ['agenda', 'Agenda', I.cal, nAgp], ['plan', 'Plan', I.flag, 0], ['okr', 'Objetivos', I.star, 0], ['freelance', 'Freelance', I.msg, frlPend(), true], ['extras', 'Extras', I.inbox, 0], ['fotos', 'Fotos', I.cam, fotosPend(), true], ['anual', 'Anual', I.star, 0], ['equipo', 'Equipo', I.users, sinTocar, true], ['prods', 'Producciones', I.flag, 0], ['registro', 'Registro', I.inbox, 0]];
     const fecha = DIAS_L[NOW.getDay()] + ' ' + NOW.getDate() + ' de ' + MESES[NOW.getMonth()];
     const saludo = NOW.getHours() < 13 ? 'buen día' : NOW.getHours() < 20 ? 'buenas tardes' : 'buenas noches';
     const ctrl = S.movil ? '' : '<div class="ctrl"><div class="ctrl-in"><nav class="tabs">' + NAV.map(x => '<button class="tab' + (tab === x[0] ? ' on' : '') + '" data-projtab="' + x[0] + '">' + x[1] + (x[3] ? '<span class="badge' + (x[4] ? ' hot' : '') + '">' + x[3] + '</span>' : '') + '</button>').join('') + '</nav></div></div>';
@@ -2618,11 +2618,12 @@
     const pagina = (head, cuerpo) => (S.movil ? head : ctrl + head) + '<div class="view" id="view">' + cuerpo + '</div>' + bnav;
     if (tab === 'plan' || tab === 'okr') return pagina(tit(tab === 'plan' ? 'Plan' : 'Objetivos'), '<div class="emb-ph" aria-hidden="true"></div>');
     if (tab === 'pmas') { const f = (go, ico, t, l) => '<button class="ml-r" ' + go + '><span class="ic">' + ico + '</span><span class="ml-t"><b>' + t + '</b><small>' + l + '</small></span><i class="ml-go">›</i></button>';
-      return pagina(tit('Más'), '<div class="mas-l"><div class="ml-s"><div class="ml-g">' + f('data-projtab="agenda"', I.cal, 'Agenda', 'calendario de ideamia.contacto') + f('data-projtab="extras"', I.inbox, 'Extras', 'pedidos extra a pagar') + f('data-projtab="freelance"', I.msg, 'Freelance', frlPend() ? frlPend() + ' para atender' : 'trabajos del Radar y clientes') + f('data-projtab="fotos"', I.cam, 'Fotos', fotosPend() ? fotosPend() + ' para atender' : 'al día') +f('data-projtab="anual"', I.cal, 'Anual', 'calendario de cada marca') + f('data-projtab="registro"', I.inbox, 'Registro', 'lo último del equipo') + f('data-tourbtn', I.star, 'Cómo se usa', 'recorrido de 1 minuto') + f('data-perfil', I.users, 'Mi perfil', 'apodo, foto y fondo') + '</div></div></div>'); }
+      return pagina(tit('Más'), '<div class="mas-l"><div class="ml-s"><div class="ml-g">' + f('data-projtab="agenda"', I.cal, 'Agenda', 'calendario de ideamia.contacto') + f('data-projtab="extras"', I.inbox, 'Extras', 'pedidos extra a pagar') + f('data-projtab="freelance"', I.msg, 'Freelance', frlPend() ? frlPend() + ' para atender' : 'trabajos del Radar y clientes') + f('data-projtab="fotos"', I.cam, 'Fotos', fotosPend() ? fotosPend() + ' para atender' : 'al día') +f('data-projtab="anual"', I.cal, 'Anual', 'calendario de cada marca') + f('data-projtab="prods"', I.flag, 'Producciones', 'grabaciones y presencialidades') + f('data-projtab="registro"', I.inbox, 'Registro', 'lo último del equipo') + f('data-tourbtn', I.star, 'Cómo se usa', 'recorrido de 1 minuto') + f('data-perfil', I.users, 'Mi perfil', 'apodo, foto y fondo') + '</div></div></div>'); }
     if (tab === 'campanas') return pagina(tit('Campañas', 'El semáforo de todas las marcas: el próximo paso de cada campaña y quién lo tiene.'), vCampanas());
     if (tab === 'anual') return pagina(tit('Anual', 'El plan del año de cada marca: qué, cómo y si lleva brainstorming. Se carga solo en Trello.'), vAnual());
     if (tab === 'fotos') return pagina(tit('Fotos', 'Última producción de cada marca y cuándo toca la próxima.'), vFotos());
     if (tab === 'agenda') return pagina(tit('Agenda'), vAgendaPriv());
+    if (tab === 'prods') return pagina(tit('Producciones', 'Lo que programan los filmmakers y si asistieron: grabar reel o presencialidad de historias.'), vProdsProject());
     if (tab === 'extras') return pagina(tit('Extras', 'Pedidos extra de diseño del mes: qué falta pagar a cada diseñadora.'), vExtras());
     if (tab === 'freelance') return pagina(tit('Freelance', 'Los trabajos del Radar con la propuesta lista y lo que te escriben los portales.'), vFreelance());
     if (tab === 'equipo') return pagina(tit('Equipo', 'Qué tiene pendiente cada uno. Tocá a una persona.'), vistaEquipo(false));
@@ -2667,16 +2668,19 @@
     if (x.receta && (P.recetas || []).indexOf(x.marca) >= 0 && !(x.chk || {}).encargada) L.push('encargada');
     return L;
   }
+  // 22/12/2026 (Joaquín): la asistencia se distingue entre grabar un reel y la presencialidad de historias
+  const PROD_ASIS = { reel: 'Grabar reel', historias: 'Presencialidad de historias', presencial: 'Presencialidad de historias' };
   const FALTA_C = { actores: 'coordinar con quienes actúan', guion: 'mandar el guion', llevar: 'avisar qué llevar', encargada: 'avisarle a la encargada' };
   function filaProd(x, P, conNombre) {
     const hoy = ymdL(NOW), falta = x.falta || prodFalta(x, P), paso = x.fecha < hoy, esHoy = x.fecha === hoy;
-    const est = x.estado === 'hecho' ? '<span class="pill ok">Se hizo</span>' : x.estado === 'nohecho' ? '<span class="pill bad">No se hizo</span>' : '';
+    const est = x.estado === 'hecho' ? '<span class="pill ok">' + (conNombre ? 'Asistió' : 'Asistí') + '</span>' : x.estado === 'nohecho' ? '<span class="pill bad">' + (conNombre ? 'No asistió' : 'No asistí') + '</span>' : (conNombre && x.fecha <= hoy ? '<span class="pill warn">Sin marcar</span>' : '');
     return '<div class="fl-r pr-r' + (falta.length && !paso ? ' pr-falta' : '') + '"' + (conNombre ? '' : ' data-prod="' + esc(x.id) + '" role="button" tabindex="0"') + '><div class="pr-h"><b>' + fProd(x.fecha) + '</b><span>' + esc(x.hora) + ' h</span></div>' +
-      '<div class="fl-t"><div class="pr-q">' + tagM(x.marca) + '<span class="pill">' + (PROD_ICO[x.tipo] || '') + ' ' + esc((P.tipos || {})[x.tipo] || x.tipo) + '</span>' + (conNombre ? '<span class="fl-dim">' + esc(x.nombre) + '</span>' : '') + (esHoy ? '<span class="pill y">hoy</span>' : '') + est + '</div>' +
+      '<div class="fl-t"><div class="pr-q">' + tagM(x.marca) + '<span class="pill">' + (PROD_ICO[x.tipo] || '') + ' ' + esc(PROD_ASIS[x.tipo] || (P.tipos || {})[x.tipo] || x.tipo) + '</span>' + (conNombre ? '<span class="fl-dim">' + esc(x.nombre) + '</span>' : '') + (esHoy ? '<span class="pill y">hoy</span>' : '') + est + '</div>' +
       '<div class="pr-d">' + esc(x.que) + (x.conQuien ? ' <span class="fl-dim">· con ' + esc(x.conQuien) + '</span>' : '') + '</div>' +
       (falta.length && !x.estado ? '<div class="pr-f">' + falta.map(k => '<span class="pill warn">Falta ' + FALTA_C[k] + '</span>').join('') + '</div>' : (x.tipo === 'reel' && !x.estado ? '<div class="pr-f"><span class="pill ok">✓ Coordinado</span></div>' : '')) +
       (x.nota ? '<div class="pr-d fl-dim">' + esc(x.nota) + '</div>' : '') + '</div>' +
-      (!conNombre && paso && !x.estado ? '<div class="fl-bs"><button class="fl-b" data-prod-est="' + esc(x.id) + '" data-v="hecho">Se hizo</button><button class="fl-b" data-prod-est="' + esc(x.id) + '" data-v="nohecho">No se hizo</button></div>' : '') + '</div>';
+      (!conNombre && (paso || esHoy) && !x.estado ? '<div class="fl-bs"><button class="fl-b" data-prod-est="' + esc(x.id) + '" data-v="hecho">Asistí</button><button class="fl-b" data-prod-est="' + esc(x.id) + '" data-v="nohecho">No asistí</button></div>' : '') +
+      (!conNombre && x.estado ? '<div class="fl-bs"><button class="lnk fl-q" data-prod-est="' + esc(x.id) + '" data-v="">cambiar</button></div>' : '') + '</div>';
   }
   function secProducciones() {
     const P = (S.data.film || {}).prod; if (!P) return '';
@@ -2685,9 +2689,11 @@
     const sigFalta = sig.filter(x => prodFalta(x, P).length).length;
     const bloque = (tit, L, vacio, alerta) => '<div class="fl-vg"><h3>' + tit + (alerta ? ' <span class="pill ' + alerta[0] + '">' + alerta[1] + '</span>' : '') + '</h3>' + (L.length ? L.map(x => filaProd(x, P)).join('') : '<div class="empty">' + vacio + '</div>') + '</div>';
     const dow = NOW.getDay(), avisoSig = !sig.length && (dow >= 4 || dow === 0) ? ['bad', 'cargala antes del viernes'] : sigFalta ? ['warn', sigFalta + ' sin coordinar'] : null;
-    return '<div class="sec"><div class="sec-h"><h2>Producciones<small>qué grabás, cuándo y con quién</small></h2><button class="btn y fl-mas" data-prod-nueva>+ Producción</button></div>' +
+    const M = P.items.filter(x => x.fecha.slice(0, 7) === hoy.slice(0, 7) && x.fecha <= hoy), nA = f => M.filter(x => f(x) && x.estado === 'hecho').length;
+    const cus = '<div class="pr-cus"><div class="pr-cu"><b>Grabar reel</b><span>' + nA(x => x.tipo === 'reel') + ' asistí este mes</span></div><div class="pr-cu"><b>Presencialidad de historias</b><span>' + nA(x => x.tipo === 'historias' || x.tipo === 'presencial') + ' asistí este mes</span></div></div>';
+    return '<div class="sec"><div class="sec-h"><h2>Producciones<small>qué grabás, cuándo y con quién</small></h2><button class="btn y fl-mas" data-prod-nueva>+ Producción</button></div>' + cus +
       '<div class="fl-vs">' + bloque('Esta semana', esta, 'No anotaste producciones esta semana.') + bloque('La semana que viene', sig, 'Todavía no anotaste nada de la semana que viene.', avisoSig) + (mas.length ? bloque('Más adelante', mas, '') : '') + '</div>' +
-      '<p class="ayuda">Anotá cada grabación con <b>día, hora, marca, qué vas a hacer y con quién</b>. En los reels marcá si coordinaste con quienes actúan, si les mandaste el guion y si les avisaste qué llevar. Si es una receta o preparación en Isco, Quality, Quality Mayorista o Gabriel Varisco, avisale a la encargada <b>una semana antes</b> qué insumos tiene que tener listos. Los viernes te llega un recordatorio si falta algo.</p></div>';
+      '<p class="ayuda">Anotá cada grabación con <b>día, hora, marca, qué vas a hacer y con quién</b>. En los reels marcá si coordinaste con quienes actúan, si les mandaste el guion y si les avisaste qué llevar. Si es una receta o preparación en Isco, Quality, Quality Mayorista o Gabriel Varisco, avisale a la encargada <b>una semana antes</b> qué insumos tiene que tener listos. Los viernes te llega un recordatorio si falta algo. El día de cada producción tocá <b>Asistí</b> o <b>No asistí</b>: se cuenta aparte si fue para <b>grabar un reel</b> o una <b>presencialidad de historias</b>.</p></div>';
   }
   function prodEditar(x0) {
     const F = S.data.film || {}, P = F.prod || {}, x = Object.assign({ tipo: 'reel', chk: {}, fecha: ymdL(lunesDe(NOW, 1)), hora: '10:00', marca: (F.reels || [])[0] || '' }, x0 || {});
@@ -2724,7 +2730,7 @@
   }
   async function prodEstado(id, v) {
     const P = S.data.film.prod, x = P.items.find(z => z.id === id); if (!x) return;
-    const nota = v === 'nohecho' ? (prompt('¿Por qué no se hizo? (opcional)') || '') : '';
+    const nota = v === 'nohecho' ? (prompt('¿Por qué no fuiste? (opcional)') || '') : '';
     const antes = x.estado; x.estado = v; render();
     try { const r = await post({ action: 'produccion', accion: 'estado', id, estado: v, nota }); if (r.prod) S.data.film.prod = r.prod; render(); }
     catch (e) { x.estado = antes; render(); toast('✗ No se guardó: ' + esc(e.message)); }
@@ -2740,13 +2746,27 @@
     const ab = m.querySelector('[data-pabrir]'); if (ab) ab.onclick = () => { const fila = [r.fecha.split('-').reverse().join('/'), nomMarcaF(r.marca), r.n, r.url].join('\t'); try { navigator.clipboard.writeText(fila); toast('Renglón copiado: pegalo en tu lista'); } catch (e) {} window.open(P.lista, '_blank', 'noopener'); };
     m.querySelector('[data-prno]').onclick = async () => { try { const j = await post({ action: 'produccion', accion: 'reel', card: r.id, v: 'no' }); if (j.prod) S.data.film.prod = j.prod; else P.publicados.shift(); m.remove(); setTimeout(prodPublicados, 400); } catch (e) { $('.err', m).textContent = e.message; } };
   }
+  /* 22/12/2026: en la vista del project (Joaquín) las producciones no venían: se piden aparte, con la misma clave, al abrir la pestaña */
+  function vProdsProject() {
+    if (DEMO) return '<div class="empty">En el modo demo no hay producciones.</div>';
+    if (!S.prodsP && !S.prodsPCarga) {
+      S.prodsPCarga = true; S.prodsPErr = '';
+      get({ k: S.pkey || S.key, p: 'project' }).then(j => { if (!j || j.error || !j.prods) throw new Error((j && (j.mensaje || j.error)) || 'no llegaron los datos'); S.prodsP = j.prods; })
+        .catch(e => { S.prodsPErr = e.message; }).then(() => { S.prodsPCarga = false; if (S.proj && S.projTab === 'prods') render(); });
+    }
+    if (!S.prodsP) return S.prodsPErr ? '<div class="empty">No se pudieron cargar las producciones: ' + esc(S.prodsPErr) + '</div>' : '<div class="empty">Cargando las producciones…</div>';
+    return vProds(S.prodsP);
+  }
   /* ---------------- Más → Producciones (project y dirección): lo que anotaron los filmmakers ---------------- */
-  function vProds() {
-    const P = S.data.prods; if (!P) return '<div class="empty">No hay datos de producciones.</div>';
+  function vProds(P0) {
+    const P = P0 || S.data.prods; if (!P) return '<div class="empty">No hay datos de producciones.</div>';
     const hoy = ymdL(NOW), l0 = ymdL(lunesDe(NOW, 0)), l1 = ymdL(lunesDe(NOW, 1)), l2 = ymdL(lunesDe(NOW, 2));
-    const L = P.items.filter(x => pasa([x.marca]));
+    const L = P.items.filter(x => P0 || pasa([x.marca]));
+    const mes = hoy.slice(0, 7), M = L.filter(x => x.fecha.slice(0, 7) === mes && x.fecha <= hoy), esR = x => x.tipo === 'reel', esH = x => PROD_ASIS[x.tipo] && x.tipo !== 'reel';
+    const cuenta = (f, t) => { const A = M.filter(f), si = A.filter(x => x.estado === 'hecho').length, no = A.filter(x => x.estado === 'nohecho').length; return '<div class="pr-cu"><b>' + t + '</b><span>' + si + ' asistió · ' + no + ' no asistió' + (A.length - si - no ? ' · ' + (A.length - si - no) + ' sin marcar' : '') + '</span></div>'; };
     const grupo = (tit, A, vacio) => '<div class="sec"><div class="sec-h"><h2>' + tit + '<small>' + A.length + '</small></h2></div>' + (A.length ? '<div class="fl-list suelta">' + A.map(x => filaProd(x, P, true)).join('') + '</div>' : '<div class="empty">' + vacio + '</div>') + '</div>';
     return '<p class="sub">Lo que anotan los filmmakers: día, hora, marca, qué graban y con quién. Sirve para chequear con el cliente si llegaron a horario y si coordinaron antes (actores, guion, insumos).</p>' +
+      '<div class="pr-cus">' + cuenta(esR, 'Grabar reel · ' + MESES[NOW.getMonth()]) + cuenta(esH, 'Presencialidad de historias · ' + MESES[NOW.getMonth()]) + '</div>' +
       grupo('Esta semana', L.filter(x => x.fecha >= l0 && x.fecha < l1), 'No anotaron producciones esta semana.') +
       grupo('La semana que viene', L.filter(x => x.fecha >= l1 && x.fecha < l2), 'Todavía no anotaron nada de la semana que viene.') +
       grupo('Anteriores', L.filter(x => x.fecha < l0).reverse(), 'Sin producciones anteriores.');
@@ -2801,7 +2821,7 @@
       const atras = porHacer.filter(c => c.plazo && c.plazo < NOW).length, corr = porHacer.filter(c => c.etapa === 'correccion').length;
       return '<div class="mio-sts fl-sts">' + tile(n('sem0'), 'Esta semana', 'para entregar', 'y', 'data-filmseg="sem0"') + tile(atras, 'Atrasadas', 'ya había que entregar', 'bad', 'data-filmseg="sem0"') + tile(corr, 'A corregir', 'te las devolvieron', 'warn', 'data-filmseg="todo"') + tile(enRev.length, 'En revisión', 'esperando el visto', 'ok', 'data-filmseg="rev"') + '</div>' +
         '<div class="sec"><div class="sec-h"><h2>' + (hist ? 'Historias' : 'Reels') + '<small>por marca</small></h2></div>' + tabs + (lista.length ? carpetas : '<div class="empty">' + vacio + '</div>') +
-        '<p class="ayuda">"Listo" pasa la tarjeta a <b>En revisión</b> en Trello y le llega a quien revisa. ' + (hist ? 'Historias: se entregan el día anterior.' : 'Reels: se entregan 48 h antes de que salgan.') + '</p></div>';
+        '<p class="ayuda">"Listo" pasa la tarjeta a <b>En revisión</b> en Trello y le llega a quien revisa. ' + (hist ? 'Historias: se entregan el día anterior.' : 'Reels: se entregan 48 h antes de que salgan.') + '</p></div>' + (hist ? '' : secProducciones());
     }
     // ================= Guiones: reuniones y qué se presenta de sus marcas =================
     if (S.tab === 'fgui') {
