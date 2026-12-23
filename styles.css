@@ -1743,7 +1743,7 @@ html.con-modal,html.con-modal body{overflow:hidden}
 .perf .pf-pane .field{margin-bottom:8px}
 .perf .pf-nota{display:block;font-size:12px;color:var(--dim);margin-top:10px}
 .perf .acts{margin-top:12px;align-items:center}
-.perf .pf-salir{margin-right:auto;font-size:12.5px;padding-left:0;padding-right:0;border:0;color:var(--dim)}
+.perf .pf-salir{margin-right:auto;font-size:13px;padding-left:0;padding-right:0;border:0;color:var(--text);text-decoration:underline;text-underline-offset:3px}   /* 23/12: se veía apagado y Rama no lo encontraba */
 .perf .pf-salir:hover{color:var(--text)}
 .perf .salir{display:none}
 /* ---------- un aviso de una línea en vez de una caja ---------- */

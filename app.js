@@ -3533,8 +3533,8 @@
       '<div class="pf-pane" data-pfp="apodo"><label class="field"><span>¿Cómo querés que te diga el panel?</span><input id="pfA" maxlength="24" placeholder="' + esc(yo.nombre) + '" value="' + esc(nuevo.apodo) + '"></label><div class="apodos" id="pfS">' + chips() + '</div></div>' +
       '<div class="pf-pane hidden" data-pfp="foto"><div class="fotofila"><span id="pfAva">' + ava(nuevo, nuevo.apodo || yo.nombre) + '</span><label class="btn ghost">Elegir foto<input type="file" accept="image/*" id="pfF" hidden></label>' + (nuevo.foto ? '<button class="btn ghost" data-sinfoto>Sacar</button>' : '') + '</div></div>' +
       '<div class="pf-pane hidden" data-pfp="fondo"><div class="fondos">' + Object.keys(FONDOS).map(k => '<button data-fondo="' + k + '" title="' + FONDOS[k][0] + '" aria-label="' + FONDOS[k][0] + '" style="--c:linear-gradient(135deg,' + FONDOS[k][2] + ' 0%,' + FONDOS[k][1] + ' 100%)"' + (k === nuevo.fondo ? ' class="on"' : '') + '></button>').join('') + '</div><small class="pf-nota">Se ve en todo tu panel y en tus otros dispositivos.</small></div>' +
-      '<div class="err"></div><div class="acts">' + (bienvenida ? '' : '<button class="btn ghost pf-salir" data-cambiar>Cambiar de persona</button>') + '<button class="btn ghost" data-x>' + (bienvenida ? 'Ahora no' : 'Cancelar') + '</button><button class="btn y" data-ok>' + (bienvenida ? 'Listo' : 'Guardar') + '</button></div>';
-    let guardado = false;
+      '<div class="err"></div><div class="acts">' + '<button class="btn ghost pf-salir" data-cambiar>' + (bienvenida ? '‹ No soy ' + esc(yo.nombre) : '⇄ Cambiar de persona') + '</button>' + '<button class="btn ghost" data-x>' + (bienvenida ? 'Ahora no' : 'Cancelar') + '</button><button class="btn y" data-ok>' + (bienvenida ? 'Listo' : 'Guardar') + '</button></div>';
+    let guardado = false, cambio = false;   // cambio: tocó "No soy…" / "Cambiar de persona" (ni tour ni bienvenida vista)
     const m = modal(html, async () => {
       nuevo.apodo = $('#pfA', m).value.trim();
       const r = await post({ action: 'perfil', apodo: nuevo.apodo, fondo: nuevo.fondo, foto: nuevo.foto });
@@ -3546,7 +3546,7 @@
     $('[data-cerrar]', m).onclick = () => $('[data-x]', m).click();
     m.querySelectorAll('[data-pft]').forEach(b => b.onclick = () => { m.querySelectorAll('[data-pft]').forEach(x => x.classList.toggle('on', x === b)); m.querySelectorAll('[data-pfp]').forEach(x => x.classList.toggle('hidden', x.dataset.pfp !== b.dataset.pft)); });
     // si se cierra sin guardar, vuelve el color de antes (y la bienvenida no se repite en este navegador)
-    new MutationObserver((x, o) => { if (!document.body.contains(m)) { o.disconnect(); if (!guardado) perfilAplicar(antes); if (bienvenida) { LS.set('bienv:' + c, 1); if (!LS.get('tour:' + c, 0) && !document.querySelector('.tour')) setTimeout(tourVer, 400); } } }).observe(document.body, { childList: true });
+    new MutationObserver((x, o) => { if (!document.body.contains(m)) { o.disconnect(); if (!guardado && !cambio) perfilAplicar(antes); if (bienvenida && !cambio) { LS.set('bienv:' + c, 1); if (!LS.get('tour:' + c, 0) && !document.querySelector('.tour')) setTimeout(tourVer, 400); } } }).observe(document.body, { childList: true });
     const pintarAva = () => { $('#pfAva', m).innerHTML = ava(nuevo, $('#pfA', m).value.trim() || yo.nombre); };
     const enlazar = () => {
       m.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { $('#pfA', m).value = b.dataset.ap; m.querySelectorAll('[data-ap]').forEach(x => x.classList.toggle('on', x === b)); pintarAva(); });
@@ -3557,7 +3557,7 @@
     $('#pfF', m).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { nuevo.foto = await achicarFoto(f); pintarAva(); } catch (x) { $('.err', m).textContent = x.message; } };
     const sf = $('[data-sinfoto]', m); if (sf) sf.onclick = () => { nuevo.foto = ''; pintarAva(); sf.remove(); };
     m.querySelectorAll('[data-fondo]').forEach(b => b.onclick = () => { nuevo.fondo = b.dataset.fondo; m.querySelectorAll('[data-fondo]').forEach(x => x.classList.toggle('on', x === b)); perfilAplicar(nuevo); });
-    const cb = $('[data-cambiar]', m); if (cb) cb.onclick = () => { m.remove(); salirPersona(); };
+    const cb = $('[data-cambiar]', m); if (cb) cb.onclick = () => { cambio = true; m.remove(); salirPersona(); };
     if (bienvenida) setTimeout(() => { const a = $('#pfA', m); if (a) a.blur(); }, 0);   // en el celu, que no salte el teclado antes de leer
   }
   // la primera vez que entra (en este navegador y sin perfil guardado): la bienvenida con el apodo
