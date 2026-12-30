@@ -434,7 +434,7 @@ function tarjetaQueSeVe_(cardId, nombre) {
 }
 /* Listas a donde va una pieza al revisarla. Cada tablero las llama distinto:
    Diseño → "Aprobado" / "Rediseñar"; Producción → "Material Listo para Entregar" / "Correccion". */
-const LISTA_REVISION = { aprobar: [/aprobad/, /listo para entregar/, /material listo/, /^listo/], corregir: [/correc/, /redise/, /rehacer/, /cambios/] };
+const LISTA_REVISION = { aprobar: [/aprobad/, /listo para entregar/, /material listo/, /^listo/], corregir: [/correc/, /corregir/, /redise/, /rehacer/, /cambios/] };
 function listaRevision_(listas, accion) {
   const pats = LISTA_REVISION[accion] || [];
   for (let i = 0; i < pats.length; i++) { const l = (listas || []).filter(x => pats[i].test(norm_(x.name || x.n || '')))[0]; if (l) return l; }
@@ -483,15 +483,15 @@ function catLista_(nombre) {
   // "Datos de la marca": cumpleaños, horarios, contactos (información, no archivos).
   if (/mas adelante|stand ?by/.test(n)) return 'standby';
   // "Para mover en el mes": inputs que no se archivan porque se siguen usando durante el mes (salen de Inputs y dejan de pedir revisión).
-  if (/mover en el mes/.test(n)) return 'mover';
+  if (/mover en el mes|plan del mes/.test(n)) return 'mover';
   // "Plan B": el plan B de cada reel (Fase 5). No es contenido del calendario hasta que se activa (ahí se mueve a la lista del reel).
-  if (/^plan ?b\b/.test(n)) return 'planb';
+  if (/^(\d+\s*·\s*)?plan ?b\b/.test(n)) return 'planb';
   if (/^datos\b/.test(n)) return 'datos';
   if (/anterior|publicad|terminad/.test(n)) return 'hecho';
   if (n.indexOf('efemer') >= 0) return 'efem';
   if (n.indexOf('input') >= 0 || n.indexOf('pedidos') >= 0) return 'input';
-  if (n.indexOf('correcc') >= 0) return 'corr';
-  if (n.indexOf('recurso') >= 0) return 'recursos';
+  if (n.indexOf('correcc') >= 0 || /\bcorregir\b/.test(n)) return 'corr';
+  if (n.indexOf('recurso') >= 0 || /^marca$/.test(n)) return 'recursos';
   if (n.indexOf('ficha') >= 0) return 'fichas';
   if (n.indexOf('brainstorm') >= 0 || n.indexOf('campan') >= 0) return 'brainstorming';
   if (/publicad|aprobad|terminad|programado|anterior/.test(n)) return 'hecho';
@@ -2076,7 +2076,7 @@ function autoPlan_(cmCardId, alPublicar, ver) {
   const enCola = cola.filter(x => x.cm === c.id && x.estado === 'pendiente').length > 0;
   const igOk = AUTO_MARCAS.indexOf(c.m[0]) >= 0 && tipo !== 'reel' && conMeta && !!autoUser_(c.m[0]);
   const enColaK = k => { const x = cola.filter(y => y.id === c.id + ':' + k && y.real).slice(-1)[0]; return x ? { estado: x.estado, error: x.error || '' } : null; };
-  return { ok: true, marca: c.m[0], titulo: o.name, original: o.shortUrl, tipo, ig: igOk, items: items.map((i, k) => Object.assign({}, i, { cola: ver ? enColaK(k) : null, archivos: i.archivos.map(a => ver ? { n: a.n, tipo: a.tipo, url: a.url } : { n: a.n, tipo: a.tipo }) })), faltas, listo: !faltas.length, conMeta, enCola, modo: autoModo_(), cuenta: autoUser_(c.m[0]) };
+  return { ok: true, marca: c.m[0], titulo: o.name, original: o.shortUrl, tipo, ig: igOk, fb: igOk && !!fbPage_(c.m[0]), items: items.map((i, k) => Object.assign({}, i, { cola: ver ? enColaK(k) : null, archivos: i.archivos.map(a => ver ? { n: a.n, tipo: a.tipo, url: a.url } : { n: a.n, tipo: a.tipo }) })), faltas, listo: !faltas.length, conMeta, enCola, modo: autoModo_(), cuenta: autoUser_(c.m[0]) };
 }
 /* FRENOS (26/10/2026, Joaquín: "me da miedo que suba mal, a otra cuenta, a otro horario o que no se programe"):
    1. Arranca en ENSAYO: a la hora indicada no publica nada, le avisa a Ale por Discord qué hubiera publicado, en qué cuenta y con qué archivo.
@@ -2148,18 +2148,34 @@ function autoProgramarItem_(cmCardId, k, clave) {
     c.push({ id: cmCardId + ':' + k, cm: cmCardId, marca: plan.marca, tipo: plan.tipo, n: i.n, cuando: i.cuando, copy: i.copy || '',
       archivos: i.archivos.map(a => ({ n: a.n, tipo: a.tipo, url: a.url })), estado: 'pendiente', por: clave, titulo: plan.titulo, firma: autoFirma_(i), k: k, real: true }); });
   autoRehacerDisparadores_(cola);
+  // Facebook: si la marca tiene página, la pieza va también ahí (programada en Meta si es publicación o carrusel de fotos, si no a la hora)
+  let fb = null;
+  if (fbPage_(plan.marca)) {
+    const x = cola.filter(y => y.id === cmCardId + ':' + k && y.real && y.estado === 'pendiente').slice(-1)[0];
+    if (prev && prev.fb && prev.fb.estado === 'programada') try { fbBorrarProgramada_(prev); } catch (e) {}
+    if (x) { fb = { estado: 'pendiente' };
+      if (fbProgramable_(x)) { try { fb = { estado: 'programada', id: fbPublicar_(x, true) }; } catch (e) { fb = { estado: 'pendiente', error: String(e.message).slice(0, 200) }; } }
+      autoColaCambiar_(c => c.forEach(y => { if (y.id === x.id && y.real && y.estado === 'pendiente') y.fb = fb; })); }
+  }
   // si ya están todas las piezas en cola, la tarjeta del CM pasa a Programado
   const todas = plan.items.every((_, j) => cola.some(x => x.id === cmCardId + ':' + j && x.real && (x.estado === 'pendiente' || x.estado === 'publicada')));
   let movida = false; if (todas) { try { const r = cmAccion_({ op: 'programado', cardId: cmCardId }, 'project', true); movida = !!r.ok; } catch (e) {} }
-  return { ok: true, cuando: i.cuando, cuenta: autoUser_(plan.marca), todas: todas, movida: movida };
+  return { ok: true, cuando: i.cuando, cuenta: autoUser_(plan.marca), todas: todas, movida: movida, fb: fb };
 }
 function autoCancelarItem_(cmCardId, k) {
   let n = 0; const { cola } = autoColaCambiar_(c => c.forEach(x => { if (x.id === cmCardId + ':' + k && x.estado === 'pendiente') { x.estado = 'cancelada'; n++; } }));
-  autoRehacerDisparadores_(cola); return { ok: true, canceladas: n };
+  autoRehacerDisparadores_(cola); return { ok: true, canceladas: n, fb: autoCancelarFb_(cola, x => x.id === cmCardId + ':' + k) };
 }
 function autoCancelar_(cmCardId) {
   let n = 0; const { cola } = autoColaCambiar_(c => c.forEach(x => { if (x.cm === cmCardId && x.estado === 'pendiente') { x.estado = 'cancelada'; n++; } }));
-  autoRehacerDisparadores_(cola); return { ok: true, canceladas: n };
+  autoRehacerDisparadores_(cola); return { ok: true, canceladas: n, fb: autoCancelarFb_(cola, x => x.cm === cmCardId) };
+}
+// lo cancelado que estaba programado en Facebook se borra de Meta; si no se puede, se avisa para borrarlo a mano
+function autoCancelarFb_(cola, cual) {
+  const l = cola.filter(x => cual(x) && x.estado === 'cancelada' && x.fb && x.fb.estado === 'programada'); if (!l.length) return '';
+  let mal = 0; l.forEach(x => { try { fbBorrarProgramada_(x); } catch (e) { mal++; autoAvisar_(x, '⚠️ La cancelé, pero no pude borrar la programada de Facebook (' + String(e.message).slice(0, 80) + '): borrala en el Planificador de Meta.'); } });
+  try { autoColaCambiar_(c => c.forEach(y => { const z = l.filter(x => x.id === y.id && x.cuando === y.cuando)[0]; if (z && y.estado === 'cancelada') y.fb = z.fb; })); } catch (e) {}
+  return mal ? 'no-borrada' : 'borrada';
 }
 // 5) una pieza "dudosa" (no se sabe si salió): Ale confirma si está en Instagram (publicada) o si no salió (se puede volver a programar)
 function autoResolverItem_(cmCardId, k, salio) {
@@ -2199,13 +2215,22 @@ function autoPublicarPendientes() {
       if (autoModo_() !== 'real' && !x.real) { x.estado = 'ensayo'; autoAvisar_(x, '🧪 ENSAYO (no se publicó nada): ahora hubiera salido en ' + (autoUser_(x.marca) ? '@' + autoUser_(x.marca) : 'Instagram de la marca') + ' con ' + x.archivos.map(a => a.n).join(', ') + (x.copy ? ' y el copy "' + x.copy.slice(0, 60) + '…"' : '') + '. Si es lo que ibas a publicar, todo bien.'); return; }
       // justo antes de media_publish queda "publicando" y guardado: si algo falla después, NO se reintenta (podría salir dos veces)
       try { x.mediaId = autoPublicar_(x, false, () => { const fr = autoCola_().filter(y => clave(y) === clave(x)); if (fr.length && !fr.some(y => y.estado === 'pendiente')) throw new Error('CANCELADA');
-          x.estado = 'publicando'; x.publicandoDesde = new Date().toISOString(); try { guardar(); } catch (e) { x.estado = 'pendiente'; throw e; } }); x.estado = 'publicada'; x.cuandoSalio = new Date().toISOString(); autoAvisar_(x, '✅ Se publicó en Instagram (@' + autoUser_(x.marca) + ').'); }
+          x.estado = 'publicando'; x.publicandoDesde = new Date().toISOString(); try { guardar(); } catch (e) { x.estado = 'pendiente'; throw e; } }); x.estado = 'publicada'; x.cuandoSalio = new Date().toISOString();
+        let fbTxt = '';
+        if (x.fb && x.fb.estado === 'pendiente') { try { x.fb = { estado: 'publicada', id: fbPublicar_(x, false) }; fbTxt = ' y en Facebook'; } catch (e) { x.fb = { estado: 'fallo', error: String(e.message || e).slice(0, 200) }; fbTxt = '. ❌ En Facebook NO salió (' + x.fb.error.slice(0, 100) + '): subila a mano en Facebook'; } }
+        else if (x.fb && x.fb.estado === 'programada') fbTxt = ' (en Facebook ya estaba programada en Meta)';
+        autoAvisar_(x, '✅ Se publicó en Instagram (@' + autoUser_(x.marca) + ')' + fbTxt + '.'); }
       catch (e) { x.error = String(e.message || e).slice(0, 300);
         if (/CANCELADA/.test(x.error)) { x.estado = 'cancelada'; x.error = ''; }
         else if (x.estado === 'publicando') { x.estado = 'dudosa'; autoAvisar_(x, '⚠️ Instagram respondió con error al publicar (' + x.error.slice(0, 80) + '). No sé si salió: fijate en la cuenta antes de publicarla a mano.'); }
         else { x.intentos = (x.intentos || 0) + 1; if (x.intentos >= 3) { x.estado = 'fallo'; autoAvisar_(x, '❌ No se pudo publicar: ' + x.error + '. Publicala a mano.'); } } }
       guardar();
     });
+    // si una pieza no salió en Instagram por un freno y estaba programada en Facebook, se borra de Meta (que no salga solo en una red)
+    Object.keys(toc).map(k => toc[k]).filter(x => x.real && /^(vencida|salteada|cambio|fallo)$/.test(x.estado) && x.fb && x.fb.estado === 'programada').forEach(x => {
+      try { if (fbBorrarProgramada_(x)) autoAvisar_(x, 'ℹ️ Como no salió en Instagram, borré también la programada de Facebook.'); else autoAvisar_(x, '⚠️ No salió en Instagram, pero en Facebook ya estaba programada o publicada: fijate en el Planificador de Meta.'); } catch (e) { autoAvisar_(x, '⚠️ No salió en Instagram y no pude borrar la programada de Facebook: borrala en el Planificador de Meta.'); }
+      cambio = true; guardar(); });
+    try { if (fbVigilar_(cola)) { cola.forEach(x => { if (x.fb && x.fb.estado === 'borrada') toc[clave(x)] = x; }); guardar(); } } catch (e) { console.warn('fbVigilar_: ' + e.message); }
     if (cambio) guardar();
     if (informe.length) autoInformar_(informe);
     // si todas las piezas de una tarjeta salieron, la tarjeta del CM pasa a Publicado
@@ -2261,6 +2286,7 @@ function autoEnsayar_(x, ahora) {
     try { autoPublicar_(x, true); meta = '✅ Instagram aceptó la cuenta @' + autoUser_(x.marca) + ' y el archivo (no se publicó)'; }
     catch (e) { meta = '❌ Instagram: ' + String(e.message || e).slice(0, 160); }
   }
+  if (fbPage_(x.marca)) { try { const t = fbToken_(fbPage_(x.marca)); meta += ' · ✅ Facebook: permiso en la página "' + t.nombre + '"'; } catch (e) { meta += ' · ❌ Facebook: ' + String(e.message || e).slice(0, 120); } }
   x.estado = 'ensayo';
   return linea('hubiera salido con ' + x.archivos.map(a => a.n).join(', ') + ' · ' + meta + ' · Ale: ' + (ale ? '"' + ale + '"' : '?'));
 }
@@ -2280,11 +2306,14 @@ function autoAvisar_(x, texto) {
     if (id) discordPrivado_(id, texto + '\n**' + (m ? m.nombre : x.marca) + '** · ' + x.n + ' · ' + String(x.titulo || '').slice(0, 60), 'urgentes'); } catch (e) {}
 }
 // el archivo se baja de Trello y se deja en Drive con link público solo mientras Instagram lo levanta (después se borra)
-function autoArchivoPublico_(a) {
+function autoBajar_(a) {
   const k = P.getProperty('TRELLO_KEY'), tk = P.getProperty('TRELLO_TOKEN');
   const r = UrlFetchApp.fetch(a.url, { headers: { Authorization: 'OAuth oauth_consumer_key="' + k + '", oauth_token="' + tk + '"' }, muteHttpExceptions: true });
   if (r.getResponseCode() >= 300) throw new Error('no pude bajar ' + a.n + ' de Trello (' + r.getResponseCode() + ')');
-  const f = DriveApp.createFile(r.getBlob().setName(a.n));
+  return r.getBlob().setName(a.n);
+}
+function autoArchivoPublico_(a) {
+  const f = DriveApp.createFile(autoBajar_(a));
   f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { f, url: 'https://drive.google.com/uc?export=download&id=' + f.getId() };
 }
@@ -2339,6 +2368,75 @@ function buscarCuentasIG() {
   (j.data || []).forEach(p => console.log(p.name + ' → Instagram: ' + (p.instagram_business_account ? '@' + p.instagram_business_account.username + ' · ID ' + p.instagram_business_account.id : 'no tiene cuenta profesional vinculada')));
 }
 // prueba sin publicar: ¿el token anda y ve la cuenta de Instagram de la marca? (no publica nada)
+/* FACEBOOK (30/12/2026, Joaquín: "dale, agregá que publique también en facebook" + "quiero que me aparezca programado en Meta"):
+   la misma pieza que se programa para Instagram sale también en la página de Facebook de la marca (FB_PAGE_SFB en Config o en propiedades).
+   - Publicaciones y carruseles de fotos: apenas se toca "Programar en Instagram" quedan PROGRAMADOS en la página (aparecen en el Planificador de
+     Meta Business). Si después la tarjeta del SCL cambia, la tarjeta del CM pasa a Publicado o se cancela, la programada de Facebook se borra.
+   - Historias (y lo que falta menos de 11 minutos): Meta no deja programarlas desde una app, salen a la hora junto con Instagram.
+   - Si Instagram frena (cuenta, horario, tarjeta cambiada), Facebook tampoco sale. Si falla solo Facebook, se avisa y lo de Instagram queda igual.
+   Archivos: se suben directo desde Trello (sin Drive). Permisos del token: pages_manage_posts, pages_read_engagement, pages_show_list, business_management. */
+const fbPage_ = slug => String(config_()['FB_PAGE_' + autoK_(slug)] || P.getProperty('FB_PAGE_' + autoK_(slug)) || '').trim();
+// token de la página: lo da Meta a partir del token del usuario del sistema; va en el encabezado, nunca en la dirección ni en el registro
+function fbToken_(page) { const j = metaGet_('/' + page, 'access_token,name'); if (!j.access_token) throw new Error('Meta no dio permiso para publicar en la página de Facebook'); return { tk: j.access_token, nombre: j.name || '' }; }
+function fbPost_(tk, path, payload, metodo) {
+  const r = UrlFetchApp.fetch(META_API + path, { method: metodo || 'post', headers: { Authorization: 'Bearer ' + tk }, payload: payload, muteHttpExceptions: true });
+  let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) {}
+  if (j.error) throw new Error('Facebook: ' + (j.error.error_user_msg || j.error.message || 'error')); return j;
+}
+const fbProgramable_ = x => (x.tipo === 'carrusel' || x.tipo === 'publicacion') && !x.archivos.some(a => a.tipo === 'video') && new Date(x.cuando).getTime() > Date.now() + 11 * 6e4;
+// publica (o deja programada, si cuando viene) la pieza en la página. Devuelve el id de lo publicado / programado.
+function fbPublicar_(x, programar) {
+  const page = fbPage_(x.marca); if (!page) throw new Error('falta FB_PAGE_' + autoK_(x.marca));
+  const { tk } = fbToken_(page), cuando = programar ? String(Math.floor(new Date(x.cuando).getTime() / 1000)) : '';
+  const prog = o => programar ? Object.assign(o, { published: 'false', scheduled_publish_time: cuando }) : o;
+  const MB = 45 * 1024 * 1024, bajar = a => { const b = autoBajar_(a); if (b.getBytes().length > MB) throw new Error(a.n + ' pesa más de 45 MB: subilo a mano en Facebook'); return b; };
+  if (x.tipo === 'historias') {
+    const a = x.archivos[0], b = bajar(a);
+    if (a.tipo !== 'video') { const ph = fbPost_(tk, '/' + page + '/photos', { source: b, published: 'false' }); return fbPost_(tk, '/' + page + '/photo_stories', { photo_id: ph.id }).post_id; }
+    const st = fbPost_(tk, '/' + page + '/video_stories', { upload_phase: 'start' }), bytes = b.getBytes();
+    const up = UrlFetchApp.fetch(st.upload_url, { method: 'post', headers: { Authorization: 'OAuth ' + tk, offset: '0', file_size: String(bytes.length) }, contentType: 'application/octet-stream', payload: bytes, muteHttpExceptions: true });
+    if (up.getResponseCode() >= 300) throw new Error('Facebook no aceptó el video de la historia (' + up.getResponseCode() + ')');
+    for (let i = 0; i < 12; i++) { try { return fbPost_(tk, '/' + page + '/video_stories', { video_id: st.video_id, upload_phase: 'finish' }).post_id || st.video_id; } catch (e) { if (i === 11) throw e; Utilities.sleep(10000); } }
+  }
+  if (x.archivos.length === 1) {
+    const a = x.archivos[0], b = bajar(a);
+    if (a.tipo === 'video') return fbPost_(tk, '/' + page + '/videos', prog({ source: b, description: x.copy || '' })).id;
+    const r = fbPost_(tk, '/' + page + '/photos', prog({ source: b, message: x.copy || '' })); return r.post_id || r.id;
+  }
+  if (x.archivos.some(a => a.tipo === 'video')) throw new Error('un carrusel con video no se puede subir a Facebook desde el panel: subilo a mano');
+  const ids = x.archivos.map(a => fbPost_(tk, '/' + page + '/photos', { source: bajar(a), published: 'false', temporary: programar ? 'true' : 'false' }).id);
+  const o = { message: x.copy || '' }; ids.forEach((id, i) => o['attached_media[' + i + ']'] = JSON.stringify({ media_fbid: id }));
+  return fbPost_(tk, '/' + page + '/feed', prog(o)).id;
+}
+// borra una publicación programada en la página (cancelada, o la tarjeta cambió). Solo si sigue sin publicarse.
+function fbBorrarProgramada_(x) {
+  if (!x.fb || x.fb.estado !== 'programada' || !x.fb.id) return false;
+  const page = fbPage_(x.marca), { tk } = fbToken_(page);
+  let pub = false; try { const r = UrlFetchApp.fetch(META_API + '/' + x.fb.id + '?fields=is_published', { headers: { Authorization: 'Bearer ' + tk }, muteHttpExceptions: true }); pub = !!JSON.parse(r.getContentText() || '{}').is_published; } catch (e) {}
+  if (pub) return false;
+  fbPost_(tk, '/' + x.fb.id, {}, 'delete'); x.fb.estado = 'borrada'; return true;
+}
+// cada 10 minutos: si una publicación ya programada en Facebook dejó de valer (tarjeta del SCL cambiada o CM en Publicado), se borra de Meta
+function fbVigilar_(cola) {
+  let cambio = false;
+  cola.filter(x => x.real && x.estado === 'pendiente' && x.fb && x.fb.estado === 'programada' && new Date(x.cuando).getTime() > Date.now() + 2 * 6e4).slice(0, 8).forEach(x => {
+    let motivo = '';
+    try { const pl = autoPlan_(x.cm, true), it = pl.items && pl.items[x.k || 0]; if (pl.error || !it || !autoFirmaOk_(it, x.firma)) motivo = 'la tarjeta del SCL cambió'; } catch (e) { return; }
+    if (!motivo) try { const cmc = trello_('/cards/' + x.cm, { fields: 'idList', list: 'true' }); if (CM_ESTADO_((cmc.list || {}).name || '') === 'publicado') motivo = 'la tarjeta del CM ya está en Publicado'; } catch (e) {}
+    if (!motivo) return;
+    try { if (fbBorrarProgramada_(x)) { cambio = true; autoAvisar_(x, 'ℹ️ Borré la programada de Facebook porque ' + motivo + '. Volvé a programarla desde el panel.'); } } catch (e) { autoAvisar_(x, '⚠️ ' + motivo + ' y no pude borrar la programada de Facebook (' + String(e.message).slice(0, 80) + '): borrala en el Planificador de Meta.'); }
+  });
+  return cambio;
+}
+// prueba sin publicar: qué páginas ve el token, si da permiso para publicar en la de cada marca y qué permisos tiene. No publica nada.
+function probarFacebook() {
+  if (!P.getProperty('META_TOKEN')) return console.log('Falta el token de Meta');
+  try { const pm = metaGet_('/me/permissions'); console.log('Permisos del token: ' + (pm.data || []).filter(x => x.status === 'granted').map(x => x.permission).join(', ')); } catch (e) { console.log('Permisos: ' + e.message); }
+  try { const j = metaGet_('/me/accounts', 'name,id,instagram_business_account{username}'); (j.data || []).forEach(p => console.log('Página: ' + p.name + ' · ID ' + p.id + (p.instagram_business_account ? ' · Instagram @' + p.instagram_business_account.username : ''))); if (!(j.data || []).length) console.log('El token no ve ninguna página de Facebook'); } catch (e) { console.log('Páginas: ' + e.message); }
+  AUTO_MARCAS.forEach(m => { const page = fbPage_(m); if (!page) return console.log(m + ': falta FB_PAGE_' + autoK_(m));
+    try { const t = fbToken_(page); console.log(m + ': OK, puedo publicar en la página "' + t.nombre + '"'); } catch (e) { console.log(m + ': ' + e.message); } });
+}
+function configurarFacebookSFB(id) { if (!id) return console.log('Pasale el ID de la página'); P.setProperty('FB_PAGE_SFB', String(id)); console.log('SFB → página de Facebook ' + id); }
 function probarMeta() {
   const ig = autoIgId_('sfb'), tk = P.getProperty('META_TOKEN');
   if (!tk) return console.log('Falta el token de Meta (menú Panel Ideamia → Cargar el token de Meta)');

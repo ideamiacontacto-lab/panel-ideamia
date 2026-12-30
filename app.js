@@ -1236,7 +1236,7 @@
       if (p.ig && c.prog) {
         if (i.cola && i.cola.estado === 'publicada') return '<span class="pill ok pz-b1">✓ Publicada en Instagram</span>';
         if (i.cola && i.cola.estado === 'pendiente') return '<div class="pz-b1"><span class="pill ok">⏳ Programada · sale ' + hm(new Date(i.cuando)) + '</span><button class="btn ghost" data-pzcan="' + k + '">Cancelar</button></div>';
-        if (S._pzConf === id + ':' + k) return '<div class="pz-conf pz-b1"><p>Se publica <b>sola</b> ' + (ymdL(new Date(i.cuando)) === ymdL(NOW) ? 'hoy' : corto(new Date(i.cuando))) + ' a las <b>' + hm(new Date(i.cuando)) + '</b> en <b>@' + esc(p.cuenta || '') + '</b> con <b>' + i.archivos.map(a => esc(a.n)).join(', ') + '</b>.</p><button class="btn y" data-pzig="' + k + '">Confirmar</button><button class="btn ghost" data-pzno>No</button></div>';
+        if (S._pzConf === id + ':' + k) return '<div class="pz-conf pz-b1"><p>Se publica <b>sola</b> ' + (ymdL(new Date(i.cuando)) === ymdL(NOW) ? 'hoy' : corto(new Date(i.cuando))) + ' a las <b>' + hm(new Date(i.cuando)) + '</b> en <b>@' + esc(p.cuenta || '') + '</b>' + (p.fb ? ' y en <b>Facebook</b>' + (p.tipo !== 'historias' ? ' (queda programada en Meta)' : '') : '') + ' con <b>' + i.archivos.map(a => esc(a.n)).join(', ') + '</b>.</p><button class="btn y" data-pzig="' + k + '">Confirmar</button><button class="btn ghost" data-pzno>No</button></div>';
         if (i.cola && i.cola.estado === 'publicando') return '<span class="pill warn pz-b1">⏳ Publicándose ahora</span>';
         if (i.cola && i.cola.estado === 'dudosa') return '<div class="pz-b1"><span class="pill bad">⚠️ No sé si salió: fijate en @' + esc(p.cuenta || '') + '</span><button class="btn ghost" data-pzres="' + k + '" data-salio="1">Sí, está en Instagram</button><button class="btn ghost" data-pzres="' + k + '" data-salio="">No salió</button></div>';
         if (T['m' + k]) return '<button class="btn ghost pz-hecha pz-b1" data-pzok="' + k + '">✓ Programada a mano</button>';
@@ -1253,7 +1253,7 @@
           '<div class="pz-f">' + (i.archivos.length ? i.archivos.map(a => '<a class="pill" href="' + esc(a.url || p.original || '#') + '" target="_blank" rel="noopener">' + (a.tipo === 'video' ? I.reel : I.cam) + ' ' + esc(a.n) + ' ↗</a>').join('') : '<span class="pill bad">sin archivo</span>') + '</div>' +
           (i.copy ? '<div class="pz-c"><p>' + escL(i.copy.slice(0, 400)) + (i.copy.length > 400 ? ' (sigue)' : '') + '</p><button class="btn ghost" data-pzcopy="' + k + '">Copiar texto</button></div>' : '') + '</div>' +
           botonPieza(i, k) + '</div>').join('') +
-        '<p class="pz-cuenta">' + (p.ig && c.prog ? '<b>Instagram conectado (@' + esc(p.cuenta || '') + ')</b>: cada pieza se publica sola a su hora. ' : '') + hechos + ' de ' + p.items.length + (c.prog ? ' programadas' : ' publicadas') + (p.items.length > 1 ? ' · con la última, la tarjeta pasa sola a ' + (c.prog ? 'Programado' : 'Publicado') : '') + '</p>' +
+        '<p class="pz-cuenta">' + (p.ig && c.prog ? '<b>' + (p.fb ? 'Instagram (@' + esc(p.cuenta || '') + ') y Facebook conectados' : 'Instagram conectado (@' + esc(p.cuenta || '') + ')') + '</b>: cada pieza se publica sola a su hora' + (p.fb ? ' en las dos' + (p.tipo !== 'historias' ? ' (en Facebook queda programada en Meta)' : '') : '') + '. ' : '') + hechos + ' de ' + p.items.length + (c.prog ? ' programadas' : ' publicadas') + (p.items.length > 1 ? ' · con la última, la tarjeta pasa sola a ' + (c.prog ? 'Programado' : 'Publicado') : '') + '</p>' +
         '<div class="err"></div><div class="acts pz-acts"><button class="btn ghost" data-pzadel>Guardar para más adelante</button>' + (p.items.length > 1 && !todo ? '<button class="btn ghost" data-pzfin>' + (p.ig && c.prog ? 'Las que faltan ya las programé en Meta' : 'Marcar todas') + '</button>' : '') + '</div>';
       m.querySelectorAll('[data-pzok]').forEach(b => b.onclick = () => {
         const k = b.dataset.pzok; if (p.ig && c.prog) { T['m' + k] = !T['m' + k]; T[k] = enIg(p.items[k]) || T['m' + k]; } else T[k] = !T[k]; guardar();
@@ -1267,7 +1267,7 @@
         const k = Number(b.dataset.pzig); b.disabled = true; b.textContent = 'Programando…'; $('.err', m).textContent = '';
         try { const r = await post({ action: 'cmAuto', op: 'item', cardId: id, pieza: k });
           p.items[k].cola = { estado: 'pendiente' }; S._pzConf = null; p.cuenta = r.cuenta || p.cuenta;
-          toast('✓ ' + esc(p.items[k].n) + ' programada: sale ' + hm(new Date(r.cuando || p.items[k].cuando)) + ' en @' + esc(r.cuenta || p.cuenta || ''));
+          toast('✓ ' + esc(p.items[k].n) + ' programada: sale ' + hm(new Date(r.cuando || p.items[k].cuando)) + ' en @' + esc(r.cuenta || p.cuenta || '') + (r.fb ? (r.fb.estado === 'programada' ? ' y quedó programada en Facebook' : r.fb.error ? ' · Facebook no la dejó programar, sale a la hora' : ' y en Facebook') : ''));
           if (r.movida) { c.estado = 'programado'; c.lista = 'Programado'; render(); }
           pintar();
         } catch (e) { $('.err', m).textContent = e.message; b.disabled = false; b.textContent = 'Confirmar'; }
