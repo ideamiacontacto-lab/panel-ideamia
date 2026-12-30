@@ -2436,7 +2436,8 @@ function probarFacebook() {
   AUTO_MARCAS.forEach(m => { const page = fbPage_(m); if (!page) return console.log(m + ': falta FB_PAGE_' + autoK_(m));
     try { const t = fbToken_(page); console.log(m + ': OK, puedo publicar en la página "' + t.nombre + '"'); } catch (e) { console.log(m + ': ' + e.message); } });
 }
-function configurarFacebookSFB(id) { if (!id) return console.log('Pasale el ID de la página'); P.setProperty('FB_PAGE_SFB', String(id)); console.log('SFB → página de Facebook ' + id); }
+// SkilfulBlack Gimnasio Premium (la página vinculada a @skilfulblack, la vio probarFacebook el 30/12/2026). Correr después de cargar el token con pages_manage_posts.
+function configurarFacebookSFB() { const id = '176388335759696'; P.setProperty('FB_PAGE_SFB', id); console.log('SFB → página de Facebook ' + id); probarFacebook(); }
 function probarMeta() {
   const ig = autoIgId_('sfb'), tk = P.getProperty('META_TOKEN');
   if (!tk) return console.log('Falta el token de Meta (menú Panel Ideamia → Cargar el token de Meta)');
